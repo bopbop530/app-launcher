@@ -627,6 +627,9 @@
   /* ---------------- version ----------------
    * Bump on every change: PATCH for fixes, MINOR for features, MAJOR for redesigns.
    *
+   * 1.4.3  keep startup and controls working when saved settings are unavailable
+   * 1.4.2  reset movement on focus loss, preserve keyboard button activation,
+   *        handle special item names, and synchronize physics across frame rates
    * 1.4.1  control-bar buttons given fixed widths (ON/OFF + 소리/음소거 labels were
    *        resizing themselves and the whole bar); prize sign height now hugs its items
    * 1.4.0  prize-list sign moved beside the machine (stream-visible) as ONE container that
@@ -652,7 +655,7 @@
    * 0.2.0  neon arcade revamp, 920×800 cabinet, bigger pit
    * 0.1.0  first build: pastel claw machine, mystery capsules, reroll-discards rule
    */
-  var VERSION = "1.4.1";
+  var VERSION = "1.4.3";
 
   /* ---------------- theme (random per open) ---------------- */
   var THEMES = {
@@ -714,8 +717,18 @@
     if (live) live.textContent = msg;
   }
 
+  /* ---------------- optional saved settings ---------------- */
+  function readSetting(key) {
+    try { return localStorage.getItem(key); }
+    catch (e) { return null; }
+  }
+  function writeSetting(key, value) {
+    try { localStorage.setItem(key, value); }
+    catch (e) { /* Persistence is optional; keep the current session working. */ }
+  }
+
   /* ---------------- audio (all synthesized) ---------------- */
-  var AC = null, master, muted = localStorage.getItem("claw.muted") === "1";
+  var AC = null, master, muted = readSetting("claw.muted") === "1";
   function ac() {
     if (!AC) {
       AC = new (window.AudioContext || window.webkitAudioContext)();
@@ -783,12 +796,12 @@
     return out;
   }
 
-  foodInput.value = localStorage.getItem("claw.foods") || "";
+  foodInput.value = readSetting("claw.foods") || "";
   function refreshCount() {
     var n = parseFoods(foodInput.value).length;
     liveCount.textContent = n;
     btnStart.disabled = n === 0;
-    localStorage.setItem("claw.foods", foodInput.value);
+    writeSetting("claw.foods", foodInput.value);
   }
   foodInput.addEventListener("input", refreshCount);
   refreshCount();
@@ -905,14 +918,14 @@
   $("btnHome2").addEventListener("click", goHome);
 
   /* ---------------- aiming laser (toggle) ---------------- */
-  var laserOn = localStorage.getItem("claw.laser") !== "0";   // on unless turned off
+  var laserOn = readSetting("claw.laser") !== "0";   // on unless turned off
   function paintLaser() {
     btnLaser.setAttribute("aria-pressed", laserOn ? "true" : "false");
     btnLaser.textContent = laserOn ? "조준 레이저 ON" : "조준 레이저 OFF";
   }
   function toggleLaser() {
     laserOn = !laserOn;
-    localStorage.setItem("claw.laser", laserOn ? "1" : "0");
+    writeSetting("claw.laser", laserOn ? "1" : "0");
     paintLaser();
     announceClaw(laserOn ? "조준 레이저 켜짐" : "조준 레이저 꺼짐");
   }
@@ -924,7 +937,7 @@
   var LEGEND_COL_AT = 11; // more rows than this and the list flows into a 2nd column
   function renderLegend() {
     if (!legendList) return;
-    var counts = {}, total = 0;
+    var counts = Object.create(null), total = 0;
     for (var i = 0; i < balls.length; i++) {
       var n = balls[i].plugin.food;
       counts[n] = (counts[n] || 0) + 1;
@@ -954,7 +967,7 @@
   paintMute();
   btnMute.addEventListener("click", function () {
     muted = !muted;
-    localStorage.setItem("claw.muted", muted ? "1" : "0");
+    writeSetting("claw.muted", muted ? "1" : "0");
     if (master) master.gain.value = muted ? 0 : 0.5;
     paintMute();
   });
@@ -1007,16 +1020,26 @@
   });
 
   /* ---------------- input ---------------- */
-  // keep keyboard focus off buttons: Space/Enter must never re-click the last
-  // pressed button (this was intermittently reloading the app mid-game)
+  // Pointer clicks should not leave a button ready for an accidental Space
+  // activation during play. Keyboard clicks keep focus for native navigation.
   document.addEventListener("click", function (e) {
     var b = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (b) b.blur();
+    if (b && e.detail > 0) b.blur();
+  });
+
+  function clearMovement() { keys.left = false; keys.right = false; }
+  window.addEventListener("blur", clearMovement);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) clearMovement();
+  });
+  document.addEventListener("focusin", function (e) {
+    if (e.target.closest && e.target.closest("button, input, textarea, select, a[href], [contenteditable]")) clearMovement();
   });
 
   document.addEventListener("keydown", function (e) {
-    if (phase === "setup" || document.activeElement === foodInput) return;
-    if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();
+    var focused = document.activeElement;
+    if (phase === "setup" || (focused && focused.closest &&
+        focused.closest("button, input, textarea, select, a[href], [contenteditable]"))) return;
     if (e.key === "ArrowLeft")  { keys.left = true;  e.preventDefault(); }
     if (e.key === "ArrowRight") { keys.right = true; e.preventDefault(); }
     if (e.key === "ArrowDown" || e.key === " ") {
@@ -1100,7 +1123,7 @@
     }
 
     else if (phase === "grabbing") {
-      // dt is already FAST-scaled, so compare against real-time constants here
+      // dt is simulation time; FAST is applied by the main loop.
       phaseT += dt;
       prongOpen = Math.max(grabbed ? 0.42 : 0.05, 1 - phaseT / 0.28);
       if (phaseT >= 0.32) {
@@ -1889,24 +1912,35 @@
   }
 
   /* ---------------- main loop (with hidden-tab watchdog) ---------------- */
-  var lastTs = 0, lastFrame = Date.now();
-  function frame(dtSec) {
-    lastFrame = Date.now();
+  var PHYSICS_STEP = 1 / 60, MAX_PHYSICS_STEPS = 30;
+  var lastFrame = performance.now(), physicsAccumulator = 0;
+  function frame(now) {
+    // Both animation frames and the watchdog use this same clock, so resuming
+    // animation never counts time already advanced by the watchdog twice.
+    var dtSec = Math.max(0, (now - lastFrame) / 1000);
+    lastFrame = now;
     if (phase !== "setup" && engine) {
-      for (var i = 0; i < FAST; i++) Matter.Engine.update(engine, 1000 / 60);
-      update(Math.min(0.05, dtSec) * FAST);
+      // Cap catch-up after stalls; physics and the claw always advance together.
+      physicsAccumulator = Math.min(physicsAccumulator + Math.min(0.25, dtSec) * FAST,
+        PHYSICS_STEP * MAX_PHYSICS_STEPS);
+      while (physicsAccumulator + 1e-10 >= PHYSICS_STEP) {
+        Matter.Engine.update(engine, PHYSICS_STEP * 1000);
+        update(PHYSICS_STEP);
+        physicsAccumulator = Math.max(0, physicsAccumulator - PHYSICS_STEP);
+      }
       draw();
+    } else {
+      physicsAccumulator = 0;
     }
   }
-  function loop(ts) {
+  function loop() {
     requestAnimationFrame(loop);
-    var dt = lastTs ? (ts - lastTs) / 1000 : 0.016;
-    lastTs = ts;
-    frame(dt);
+    frame(performance.now());
   }
   requestAnimationFrame(loop);
   setInterval(function () {
-    if (Date.now() - lastFrame > 200) frame(0.016);
+    var now = performance.now();
+    if (now - lastFrame > 200) frame(now);
   }, 100);
 })();
 </script>
