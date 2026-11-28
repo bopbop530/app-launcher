@@ -528,6 +528,9 @@
       const role = urlParams.get("role");
       const is_admin = role === "admin";
       const is_board = role === "board";
+      let boardActive = false;
+      // Keep board controls inactive until this window owns the board lock.
+      if (is_board) document.body.inert = true;
 
       // Initialize the communication channel
       const bc = new BroadcastChannel("bingo_channel");
@@ -584,10 +587,17 @@
               if (prize !== "꽝") {
                 hasPrizes = true;
                 const isBounty = prize === BOUNTY;
-                ul.innerHTML += `<li style="border-bottom: 2px dashed #eee; padding: 8px 0; display:flex; justify-content:space-between;">
-                              <span style="font-weight:bold; color:#ff9aa2;">#${index + 1}</span>
-                              <span style="color:${isBounty ? "#9a6200" : "#2e7d32"}; font-weight:bold;">${isBounty ? `✨${BOUNTY_LABEL}✨ (현상 번호)` : prize}</span>
-                          </li>`;
+                const item = document.createElement("li");
+                item.style.cssText = "border-bottom: 2px dashed #eee; padding: 8px 0; display:flex; justify-content:space-between;";
+                const number = document.createElement("span");
+                number.style.cssText = "font-weight:bold; color:#ff9aa2;";
+                number.textContent = `#${index + 1}`;
+                const label = document.createElement("span");
+                label.style.color = isBounty ? "#9a6200" : "#2e7d32";
+                label.style.fontWeight = "bold";
+                label.textContent = isBounty ? `✨${BOUNTY_LABEL}✨ (현상 번호)` : prize;
+                item.append(number, label);
+                ul.append(item);
               }
             });
             if (!hasPrizes)
@@ -701,6 +711,7 @@
       bc.onmessage = (event) => {
         if (
           event.data.type === "REQUEST_STATE" &&
+          boardActive &&
           currentValues.length > 0 &&
           startButton.textContent === "Reset"
         ) {
@@ -719,7 +730,47 @@
         );
       }
 
-      window.addEventListener("DOMContentLoaded", () => {
+      function showBoardBlocked(message) {
+        bc.close();
+        const panel = document.createElement("div");
+        panel.className = "launcher";
+        panel.setAttribute("role", "alert");
+        const text = document.createElement("p");
+        text.textContent = message;
+        const retry = document.createElement("button");
+        retry.textContent = "다시 시도";
+        retry.addEventListener("click", () => window.location.reload());
+        panel.append(text, retry);
+        document.body.replaceChildren(panel);
+        document.body.inert = false;
+      }
+
+      window.addEventListener("DOMContentLoaded", async () => {
+        if (!is_board) return;
+        if (!navigator.locks) {
+          showBoardBlocked("이 브라우저에서는 보드를 안전하게 열 수 없습니다. 최신 브라우저에서 localhost 또는 HTTPS로 열어주세요.");
+          return;
+        }
+        try {
+          await navigator.locks.request("bingo_active_board", { ifAvailable: true }, (lock) => {
+            if (!lock) {
+              showBoardBlocked("이미 열린 뽑기 보드가 있습니다. 기존 보드 창을 닫은 뒤 다시 시도해주세요.");
+              return;
+            }
+            boardActive = true;
+            initializeBoard();
+            document.body.inert = false;
+            // The browser releases this lock when the window closes or reloads.
+            return new Promise(() => {});
+          });
+        } catch (error) {
+          boardActive = false;
+          console.error(error);
+          showBoardBlocked("보드를 열지 못했습니다. 다시 시도해주세요.");
+        }
+      });
+
+      function initializeBoard() {
         const savedTotal = localStorage.getItem("bingo_total"),
           savedPrizes = localStorage.getItem("bingo_prizes"),
           savedState = localStorage.getItem("bingo_state"),
@@ -738,7 +789,7 @@
           }
         }
         updatePresetDropdown();
-      });
+      }
 
       function parsePrizes(raw) {
         return raw
