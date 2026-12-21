@@ -6,6 +6,17 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.3.1 상품 기록과 시청자 필터 영역 구분, 1개 차감 표시, 적용한 조건 요약 및 전체 해제.
+    카드와 대화상자 키보드 조작 개선, 모바일 버튼과 간격 확대.
+  v1.3.0 전체 카테고리 교집합 필터와 보유 기간별 수량 및 상세 내역.
+  v1.2.0 닉네임 실시간 검색 및 중복 확인. 대소문자·공백·유니코드 표기 차이를 무시하고
+    시청자 카드를 검색. 추가·이름 변경·시트 가져오기 전에 비슷한 닉네임을 확인하고
+    표기가 다른 이름은 자동으로 합치지 않음.
+  v1.1.0 자동 백업 및 복원, 시트 충돌 비교, 서버 잠금 및 버전 확인. 시트 업로드는 새 Apps Script 필요.
+    기존 장부를 처음 열면 업데이트 전 사본을 7일간 별도 보관. 사본을 저장하지 못하거나
+    원본을 읽을 수 없으면 편집을 잠그고 백업 메뉴에서 다운로드할 수 있도록 안내.
+  v1.0.8 (2026-12-21) 행 수정 되돌리기 오류 수정. 날짜를 바꿔 기존 행과 합쳐진 경우에도
+    기존 수량을 남기고 원래 행을 복구함. 수량이 달라지거나 같은 수량의 다른 행으로 바뀌면 되돌리기를 중단함.
   v1.0.7 (2026-07-20) 알림(토스트) 위치 개선: 화면 아래 → 위쪽 가운데로 이동. 입력창을
     보던 시선 안에 바로 들어와 방송 중에도 놓치지 않음. 등장 시 살짝 튀어나오는 모션 +
     분홍 링 플래시, 오류는 좌우로 흔들려 즉시 구분. z-index 120으로 모달 위에도 표시.
@@ -157,6 +168,11 @@
   #confirmStrip button { border: none; border-radius: 10px; padding: 6px 14px; font-size: 13px; font-weight: 800; }
   #confirmStrip .yes { background: #eaa64f; color: var(--warn-ink); }
   #confirmStrip .no  { background: #f3e7d8; color: #8a5a20; }
+  #confirmStrip [data-existing] { background: #fff; color: #714310; border: 1px solid #eaa64f; }
+  #confirmStrip, #confirmStrip button, .nameWarning { overflow-wrap: anywhere; max-width: 100%; }
+  .nameWarning { color: #814711; font-weight: 700; }
+  .nameWarning label { display: block; margin-top: 8px; cursor: pointer; }
+  #impGo:disabled { background: #f3e7ed; color: var(--ink-soft); cursor: default; }
 
   #suggestRow { display: none; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .sugPill {
@@ -190,7 +206,9 @@
     margin: 14px 2px 10px; font-size: 13px;
   }
   #summary .lbl { color: var(--ink-soft); font-weight: 700; font-size: 12.5px; }
-  .sumChip { border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .sumChip[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:1px; }
+  .sumChip[aria-pressed="true"]::before { content:"✓ "; }
+  .sumChip { border:0; cursor:pointer; border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
 
   /* ---------- sync banner ---------- */
   #pullBanner {
@@ -204,6 +222,16 @@
   #pullBanner .no { background: #d4e5f5; color: #3c6ea5; }
 
   /* ---------- cards ---------- */
+  #ledgerMain { width: 100%; max-width: 1080px; }
+  .searchRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  #viewerSearch {
+    min-width: 140px; width: 280px; max-width: 100%; flex: 0 1 280px;
+    background: #fff; border: 2px solid var(--line); border-radius: 14px;
+    padding: 9px 13px; font-size: 16px; font-weight: 600;
+  }
+  #viewerSearch:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #searchCount { font-size: 13px; color: var(--ink-soft); font-weight: 700; }
+  #noResults { padding: 30px 12px; text-align: center; color: var(--ink-soft); font-size: 14px; }
   #cardWall {
     width: 100%; max-width: 1080px;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -347,6 +375,9 @@
     width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto;
     box-shadow: 0 24px 60px rgba(107,74,90,.35);
   }
+  .snapshot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .snapshot small { display:block; color:var(--ink-soft); margin-top:3px; }
+  .snapshot button { flex-shrink:0; }
   .modal h2 { font-family: "Jua", sans-serif; font-weight: 400; font-size: 21px; margin-bottom: 12px; }
   .modal .mrow { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
   .mbtn { border: none; border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 800; }
@@ -386,10 +417,74 @@
 
   #verTag { font-size: 11px; color: var(--ink-soft); margin-top: 26px; }  /* was #cbb3c0, 1.7:1 */
 
+  #appSurface { display: contents; }
+  .tools, .sectionTitle, .filterStatus, .cardHeading { display: flex; gap: 10px; align-items: center; }
+  .tools, .sectionTitle, .filterStatus { flex-wrap: wrap; }
+  .sectionTitle { justify-content: space-between; margin-bottom: 12px; }
+  .sectionTitle h2 { font-size: 18px; font-weight: 900; letter-spacing: -.03em; }
+  .sectionTitle small, .rowLabel { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+  .rowLabel { display: block; margin-top: 14px; }
+  #chipRow { margin-top: 8px; gap: 10px; }
+  .chip.on { transform: none; box-shadow: 0 0 0 2px white, 0 0 0 4px var(--ink); }
+  .filterPanel { margin: 20px 0 14px; padding: 16px 18px; background: #faf8ff;
+    border-radius: 20px; border: 1px solid #e4daf1; }
+  .filterPanel h2, #ageOpen { color: #674b83; }
+  .filterPanel .rowLabel { margin-top: 0; }
+  #summary { margin: 10px 0 14px; gap: 10px; }
+  #summary:empty { margin: 0; }
+  .sumChip { padding: 8px 13px; }
+  .sumChip[aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: 1px; }
+  .sumChip[aria-pressed="true"]:focus-visible { box-shadow: 0 0 0 6px white, 0 0 0 9px #442847; }
+  #ageOpen, #resetFilters { background: white; border-color: #d9c7e9; }
+  .searchRow { margin: 0; gap: 10px; }
+  #searchCount { margin-left: auto; }
+  .filterStatus { justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e4daf1; }
+  .filterStatus[hidden] { display: none; }
+  #activeFilters { color: #674b83; font-size: 13px; font-weight: 700; flex: 1; min-width: 140px; }
+  .vcard { padding: 12px 15px 16px; min-width: 0; }
+  .vhead { flex: 1; min-width: 0; text-align: left; min-height: 38px; border: 0; background: none;
+    color: var(--ink); border-radius: 8px; }
+  .vtotal { flex-shrink: 0; padding: 5px 9px; background: #fff2f8; color: #894968; border-radius: 10px; }
+  .vcard.open .cardHeading { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+  .vcard.open .vtotal { background: #f1ebff; color: #694888; }
+  .vmenuBtn, .rowEdit { color: #7b5268; background: #fff4fa; }
+  .vname, .miniChip, .catTag, .logText, #activeFilters, button { overflow-wrap: anywhere; }
+  .catBlockHead { flex-wrap: wrap; }
+  .modal button { flex-shrink: 0; }
+  .modal input, .modal select { min-width: 0; }
+  #toast:not(.show) { visibility: hidden; }
+  @media (max-width: 768px), (pointer: coarse) {
+    button, .pmBtn, .icoBtn, .vhead, #dateBtn, input:not([type=checkbox]), select, details.guide summary {
+      min-width: 44px; min-height: 44px;
+    }
+    button { max-width: 100%; }
+    .pmBtn, .icoBtn, .rowEdit, .vmenuBtn { flex-shrink: 0; }
+    .editRow label, .nameWarning label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+    .editRow button, .editRow input { margin: 4px 4px 4px 0; }
+    .catGrid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+    #suggestRow { gap: 8px; }
+    .rows td { padding: 5px 2px; overflow-wrap: anywhere; }
+  }
   @media (max-width: 640px) {
+    body { padding: 14px 12px 52px; }
+    .topbar { gap: 10px; }
     .topbar h1 { font-size: 24px; }
-    #cardWall { grid-template-columns: 1fr; }
-    .actBtn { flex: 1; }
+    .tools { width: 100%; display: grid; grid-template-columns: 1.45fr 1.15fr 1fr; gap: 8px; }
+    .toolbtn { padding: 7px 3px; font-size: 12px; }
+    .panel, .filterPanel { padding: 14px; border-radius: 18px; }
+    .ctrlRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    #viewerInput { width: 100%; min-width: 0; }
+    .actBtn { padding: 10px 12px; }
+    #viewerSearch { flex: 1 1 140px; }
+    #cardWall { grid-template-columns: minmax(0, 1fr); }
+    .overlay { padding: 10px; }
+    .modal { padding: 16px; overflow-wrap: anywhere; }
+    .catMgrItem { flex-wrap: wrap; justify-content: flex-end; }
+    .catMgrItem input[type=text] { flex-basis: 48%; }
+    .logItem { padding: 8px; flex-wrap: wrap; }
+    .logUndo { flex-shrink: 0; }
+    .logText { min-width: 100px; }
+    .snapshot { flex-wrap: wrap; }
   }
 
   /* ===== accessibility (WCAG 2.1 AA) ===== */
@@ -421,7 +516,7 @@
 </style>
 </head>
 <body>
-
+<div id="appSurface">
 <div class="topbar">
   <div>
     <h1><span class="gift">🎁</span>요모 기록부</h1>
@@ -429,32 +524,52 @@
   </div>
   <div class="spacer"></div>
   <span id="syncPill">시트 미연동</span>
+  <div class="tools">
   <button class="toolbtn" id="importBtn">📋 시트 가져오기</button>
   <button class="toolbtn" id="sheetBtn">🔗 시트 연동</button>
   <button class="toolbtn" id="jsonBtn">💾 백업</button>
+  </div>
 </div>
 
-<div id="pullBanner">
+<div id="storageNote" role="alert" hidden style="padding:12px;color:var(--danger-deep);font-weight:700"></div>
+<div id="pullBanner" role="status">
   <span id="pullMsg">시트에 더 최신 데이터가 있어요. 불러올까요?</span>
   <button class="yes" id="pullYes">불러오기</button>
-  <button class="no" id="pullNo">무시</button>
+
 </div>
 
-<div class="panel">
+<div class="panel" id="editPanel">
+  <div class="sectionTitle"><h2>상품 기록</h2><small>한 번에 1개씩 · 날짜 없는 항목부터 차감</small></div>
   <div class="ctrlRow">
     <input id="viewerInput" placeholder="시청자 닉네임" aria-label="시청자 닉네임" autocomplete="off" spellcheck="false">
-    <span id="dateBtn" title="추가할 날짜 (기본: 오늘)">📅 <span id="dateLbl">오늘</span><input type="date" id="datePick"></span>
-    <button class="actBtn" id="addBtn">추가</button>
-    <button class="actBtn" id="delBtn">삭제</button>
+    <span id="dateBtn" title="추가할 날짜 (기본: 오늘)">📅 <span id="dateLbl">오늘</span><input type="date" id="datePick" aria-label="추가할 날짜"></span>
+    <button class="actBtn" id="addBtn">1개 추가</button>
+    <button class="actBtn" id="delBtn">1개 차감</button>
   </div>
   <div id="confirmStrip"></div>
   <div id="suggestRow"></div>
-  <div id="chipRow"></div>
+  <span id="editLabel" class="rowLabel">기록할 카테고리 · 하나 선택</span>
+  <div id="chipRow" role="group" aria-labelledby="editLabel"></div>
 </div>
 
-<main>
-<div id="summary"></div>
+<main id="ledgerMain">
+<section class="filterPanel" aria-labelledby="filterTitle">
+<div class="sectionTitle"><h2 id="filterTitle">시청자 필터</h2>
+<button class="sugPill" id="ageOpen">보유 기간 통계</button></div>
+<span id="filterLabel" class="rowLabel">카테고리별 전체 수량 · 선택한 상품을 모두 보유한 시청자만 표시</span>
+<div id="summary" role="group" aria-labelledby="filterLabel"></div>
 
+<div class="searchRow" role="search">
+  <input type="text" id="viewerSearch" placeholder="시청자 닉네임 검색" aria-label="시청자 닉네임 검색" aria-controls="cardWall" autocomplete="off" spellcheck="false">
+  <button id="clearSearch" class="sugPill" hidden>검색 지우기</button>
+  <span id="searchCount" role="status"></span>
+</div>
+<div class="filterStatus" id="filterStatus" hidden>
+  <span id="activeFilters"></span>
+  <button id="resetFilters" class="sugPill">필터 전체 해제</button>
+</div>
+</section>
+<div id="noResults" hidden>검색 결과가 없어요. 닉네임이나 카테고리 선택을 확인해 주세요.</div>
 <div id="cardWall"></div>
 <div id="emptyState">
   <div class="big">🎀</div>
@@ -469,14 +584,15 @@
 </main>
 
 <div id="verTag"></div>
+</div>
 
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button class="undoBtn" id="toastUndo">되돌리기</button><span class="bar"><i id="toastBar"></i></span></div>
 
-<div class="overlay" id="ovl"><div class="modal" id="modalBox"></div></div>
+<div class="overlay" id="ovl"><div class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1"></div></div>
 
 <script>
 "use strict";
-var VERSION = "1.0.7";
+var VERSION = "1.3.1";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -518,20 +634,230 @@ function defaultState() {
     sheetUrl: ""
   };
 }
-function loadState() {
+var backupPrefix = LS_KEY + ".backup.", lastRaw = null, storageBlocked = false;
+function warnStorage(msg) {
+  $("storageNote").textContent = msg;
+  $("storageNote").hidden = !msg;
+}
+function validName(n) { return typeof n === "string" && !!n.trim() && !(n in Object.prototype); }
+function validDate(d) {
+  if (d === null) return true;
+  if (typeof d !== "string" || !/^\d{4,6}-\d\d-\d\d$/.test(d)) return false;
+  var parts = d.split("-").map(Number);
+  var dt = new Date(0);
+  dt.setUTCFullYear(parts[0], parts[1] - 1, parts[2]);
+  return parts[0] > 0 && dt.getUTCFullYear() === parts[0] &&
+    dt.getUTCMonth() === parts[1] - 1 && dt.getUTCDate() === parts[2];
+}
+function countOK(n) { return Number.isSafeInteger(n) && n >= 0; }
+function validLedger(s) {
+  function record(o) { return o && typeof o === "object" && !Array.isArray(o); }
+  function idOK(id) { return typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id); }
+  function categoryId(id) { return typeof id === "string" && /^c[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id.slice(1))); }
+  if (!record(s) || Object.hasOwn(s, "__proto__") || (s.v !== undefined && s.v !== 1) ||
+      (s.updatedAt !== undefined && !countOK(s.updatedAt)) ||
+      (s.sheetUrl !== undefined && typeof s.sheetUrl !== "string") ||
+      !countOK(s.nextCatId) || s.nextCatId < 1 || !Array.isArray(s.categories) || !record(s.viewers)) return false;
+  var ids = new Set(), names = new Set(), logIds = new Set(), total = 0;
+  for (var c of s.categories) {
+    if (!record(c) || !categoryId(c.id) || Number(c.id.slice(1)) >= s.nextCatId ||
+        typeof c.name !== "string" || !c.name.trim() || ids.has(c.id) || names.has(c.name) ||
+        !countOK(c.pal) || c.pal >= PALETTE.length) return false;
+    ids.add(c.id); names.add(c.name);
+  }
+  for (var [name, cats] of Object.entries(s.viewers)) {
+    if (!validName(name) || !record(cats)) return false;
+    for (var [cid, rows] of Object.entries(cats)) {
+      if (!ids.has(cid) || !Array.isArray(rows)) return false;
+      var dates = new Set();
+      for (var row of rows) {
+        if (!record(row) || !countOK(row.q) || !row.q || !validDate(row.d) || dates.has(row.d) ||
+            (row.editId !== undefined && !idOK(row.editId))) return false;
+        dates.add(row.d);
+        total += row.q;
+        if (!countOK(total)) return false;
+      }
+    }
+  }
+  // The shared sheet omits local history. Deleted categories may still appear in history.
+  if (s.log === undefined) return true;
+  return Array.isArray(s.log) && s.log.every(function(e) {
+    if (!record(e) || !idOK(e.id) || logIds.has(e.id) || !countOK(e.t) ||
+        (e.cn !== undefined && typeof e.cn !== "string") ||
+        (e.cat !== undefined && !categoryId(e.cat))) return false;
+    logIds.add(e.id);
+    for (var key of ["previousId","sourcePreviousId","destPreviousId","ofId"]) {
+      if (e[key] !== undefined && !idOK(e[key])) return false;
+    }
+    for (var flag of ["stale","reverted","gone","emptied"]) {
+      if (e[flag] !== undefined && typeof e[flag] !== "boolean") return false;
+    }
+    switch (e.type) {
+      case "add": case "del": return validName(e.v) && categoryId(e.cat) && validDate(e.d);
+      case "edit": return validName(e.v) && categoryId(e.cat) && validDate(e.od) && validDate(e.nd) &&
+        countOK(e.oq) && e.oq > 0 && countOK(e.nq) &&
+        (e.destTotal === undefined || (countOK(e.destTotal) && e.destTotal >= e.nq));
+      case "import": return countOK(e.nV) && countOK(e.nI) && (e.skip === undefined || countOK(e.skip));
+      case "rename": case "merge": return validName(e.from) && validName(e.to) && (e.type === "rename" || countOK(e.n));
+      case "vdel": return validName(e.v) && countOK(e.n);
+      case "revert": return typeof e.of === "string";
+      default: return false;
+    }
+  });
+}
+function backupCopy(s) {
+  return {v:1, updatedAt:s.updatedAt, categories:s.categories, nextCatId:s.nextCatId,
+    viewers:s.viewers, log:s.log || []};
+}
+function backupKeys() {
+  var cutoff = new Date();
+  cutoff.setHours(0,0,0,0);
+  cutoff.setDate(cutoff.getDate()-6);
+  var keys = [];
+  Object.keys(localStorage).forEach(function(key) {
+    if (!key.startsWith(backupPrefix)) return;
+    try {
+      var snap = JSON.parse(localStorage.getItem(key));
+      if (snap.time < cutoff.getTime()) localStorage.removeItem(key);
+      else if (validLedger(snap.data)) keys.push({key:key,time:snap.time,data:snap.data});
+    } catch (err) { warnStorage("일부 백업을 읽을 수 없어요. JSON 파일로 내보내 주세요."); }
+  });
+  return keys.sort(function(a,b) { return b.time - a.time; });
+}
+function snapshot(s, kind) {
   try {
-    var raw = localStorage.getItem(LS_KEY);
-    if (raw) { state = JSON.parse(raw); return; }
-  } catch (e) {}
+    var key = backupPrefix + (kind || todayStr());
+    if (!kind && (!s.updatedAt && !Object.keys(s.viewers).length || localStorage.getItem(key))) return true;
+    backupKeys();
+    localStorage.setItem(key, JSON.stringify({time:Date.now(),data:backupCopy(s)}));
+    return true;
+  } catch (err) {
+    warnStorage("자동 백업 실패 · 저장 공간을 확인하고 JSON 파일로 내보내 주세요.");
+    return false;
+  }
+}
+var unreadableRaw = null, upgradeBlocked = false;
+var upgradeMarker = LS_KEY + ".upgraded.1.1.0";
+function setLedgerLock(locked, unreadable) {
+  $("editPanel").inert = $("ledgerMain").inert = locked;
+  $("ledgerMain").hidden = !!unreadable;
+  ["viewerInput", "addBtn", "delBtn", "importBtn", "sheetBtn"].forEach(function(id) {
+    $(id).disabled = locked;
+  });
+}
+function prepareUpgrade() {
+  try {
+    if (localStorage.getItem(upgradeMarker)) return true;
+    // Without the completion marker, a leftover copy may belong to a different ledger.
+    if (!snapshot(state, "upgrade")) return false;
+    localStorage.setItem(upgradeMarker, "1");
+    return true;
+  } catch (err) { return false; }
+}
+function loadState() {
   state = defaultState();
+  try {
+    lastRaw = localStorage.getItem(LS_KEY);
+    if (lastRaw !== null) {
+      var saved = JSON.parse(lastRaw);
+      if (!validLedger(saved)) throw Error();
+      state = Object.assign(defaultState(), saved);
+      if (!prepareUpgrade()) {
+        storageBlocked = upgradeBlocked = true;
+        setLedgerLock(true, false);
+        warnStorage("업데이트 전 백업을 완료하지 못해 읽기 전용으로 열었어요. 백업 메뉴에서 JSON을 내보낸 뒤 저장 공간을 확보하고 새로고침해 주세요.");
+        return;
+      }
+    }
+    backupKeys();
+    snapshot(state);
+  } catch (e) {
+    storageBlocked = true;
+    unreadableRaw = lastRaw;
+    setLedgerLock(true, true);
+    warnStorage(unreadableRaw === null ? "저장소에 접근할 수 없어 편집을 잠갔어요. 브라우저의 저장소 권한을 확인한 뒤 새로고침해 주세요." :
+      "저장된 장부를 읽을 수 없어 편집을 잠갔어요. 백업 메뉴에서 원본을 내려받고 장부를 복원해 주세요.");
+  }
+}
+function storeLocal(next, recovering) {
+  if (upgradeBlocked) return false;
+  if (!validLedger(next)) {
+    warnStorage("장부 형식이나 수량이 올바르지 않아 저장하지 않았어요.");
+    return false;
+  }
+  try {
+    if (localStorage.getItem(LS_KEY) !== lastRaw) {
+      storageBlocked = true;
+      warnStorage("다른 탭에서 장부를 변경해 저장을 중단했어요. 이 탭의 변경은 JSON으로 내보낸 뒤 새로고침해 주세요.");
+      return false;
+    }
+    if (storageBlocked && !recovering) return false;
+    // Mark new ledgers and recovered files before their first local write.
+    if (!localStorage.getItem(upgradeMarker)) localStorage.setItem(upgradeMarker, "1");
+    var raw = JSON.stringify(next);
+    try {
+      localStorage.setItem(LS_KEY, raw);
+    } catch (writeError) {
+      // Prioritize the live ledger over daily copies. Never evict a pre-restore copy.
+      if (recovering || writeError.name !== "QuotaExceededError") throw writeError;
+      var daily = backupKeys().filter(function(b) { return /\d{4}-\d\d-\d\d$/.test(b.key); });
+      if (!daily.length) throw writeError;
+      while (daily.length) {
+        localStorage.removeItem(daily.pop().key);
+        try { localStorage.setItem(LS_KEY, raw); break; }
+        catch (err) { if (!daily.length) throw err; }
+      }
+      warnStorage("저장 공간이 부족해 오래된 자동 백업을 정리했어요. JSON으로 내보내 주세요.");
+    }
+    lastRaw = raw;
+    if (storageBlocked) warnStorage("");
+    storageBlocked = false;
+    return true;
+  } catch (err) {
+    resetSync();
+    warnStorage("저장 실패 · 이 탭을 닫기 전에 JSON으로 내보내고 저장 공간을 확인해 주세요.");
+    return false;
+  }
 }
 function persist() {
+  if (lastRaw && !storageBlocked) snapshot(JSON.parse(lastRaw));
   state.updatedAt = Date.now();
-  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
-  $("pullBanner").style.display = "none";
+  if (!storeLocal(state)) return;
+  snapshot(state);
   scheduleSync();
 }
-
+function replaceLedger(data, remote) {
+  if (!validLedger(data)) return false;
+  // Never overwrite an existing recovery copy before the primary write succeeds.
+  var staged = null, oldCopies = [];
+  if (!storageBlocked && (state.updatedAt || viewerNames().length)) {
+    try {
+      oldCopies = Object.keys(localStorage).filter(function(k) {
+        return k === backupPrefix+"restore" || k.startsWith(backupPrefix+"restore.");
+      });
+    } catch (err) { warnStorage("백업 저장소를 확인할 수 없어 복원을 중단했어요."); return false; }
+    staged = "restore."+Date.now()+"."+Math.random().toString(36).slice(2);
+    if (!snapshot(state, staged)) return false;
+  }
+  var next = Object.assign(defaultState(), backupCopy(data), {sheetUrl:state.sheetUrl});
+  if (remote) next.base = remote.revision;
+  else next.updatedAt = Date.now();
+  var committed = storeLocal(next, true);
+  try {
+    if (staged && !committed) localStorage.removeItem(backupPrefix+staged);
+    if (staged && committed) oldCopies.forEach(function(k) { localStorage.removeItem(k); });
+  } catch (err) { warnStorage("이전 백업을 정리하지 못했어요."); }
+  if (!committed) return false;
+  unreadableRaw = null;
+  state = next;
+  setLedgerLock(false, false);
+  expanded = selCat = editingRow = lastUndoId = pendingNew = null;
+  resetSync(); hideConfirmStrip();
+  renderAll(); renderChips(); closeModal();
+  snapshot(state);
+  if (!remote) initialSync();
+  return true;
+}
 /* ---------------- helpers ---------------- */
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -562,6 +888,33 @@ function catByName(n) {
 }
 function palOf(cat) { return PALETTE[cat.pal % PALETTE.length]; }
 function viewerNames() { return Object.keys(state.viewers).sort(function (a, b) { return a.localeCompare(b, "ko"); }); }
+// Comparison only. Keep each original spelling as the ledger key.
+function nameKey(name) {
+  return name.replace(/\s+/gu, "").normalize("NFC").toLowerCase().normalize("NFC");
+}
+function similarNames(name, except) {
+  var key = nameKey(name);
+  return viewerNames().filter(function(n) { return n !== except && n !== name && nameKey(n) === key; });
+}
+// Show each space. Only spell out code points if the readable labels still collide.
+function nameLabels(names) {
+  var labels = new Map(), seen = new Set(), ambiguous = new Set();
+  names.forEach(function(n) {
+    var label = n.replace(/\s/gu, "␣");
+    if (n !== n.normalize("NFC")) label += /[\u1100-\u11ff]/u.test(n) ? " (한글 자모 분리)" : " (분리 표기)";
+    var visual = label.normalize("NFC");
+    if (seen.has(visual)) ambiguous.add(visual);
+    seen.add(visual);
+    labels.set(n, label);
+  });
+  return function(n) {
+    var label = labels.get(n);
+    if (ambiguous.has(label.normalize("NFC"))) label += " · " + Array.from(n, function(ch) {
+      return "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+    }).join(" ");
+    return esc(label);
+  };
+}
 function viewerTotal(v) {
   var t = 0, cats = state.viewers[v] || {};
   for (var c in cats) cats[c].forEach(function (r) { t += r.q; });
@@ -582,10 +935,16 @@ function normalize(arr) {
   arr.forEach(function (r) {
     if (r.q <= 0) return;
     var k = r.d || "";
-    byDate[k] = (byDate[k] || 0) + r.q;
+    if (!byDate[k]) {
+      byDate[k] = { q: r.q, d: k || null };
+      if (r.editId) byDate[k].editId = r.editId;
+    } else {
+      byDate[k].q += r.q;
+      delete byDate[k].editId;
+    }
   });
   var out = [];
-  for (var k in byDate) out.push({ q: byDate[k], d: k || null });
+  for (var k in byDate) out.push(byDate[k]);
   out.sort(function (a, b) {
     if (!a.d && !b.d) return 0;
     if (!a.d) return -1;
@@ -596,12 +955,38 @@ function normalize(arr) {
 }
 
 /* ---------------- core mutations ---------------- */
-function addItem(vName, catId, dateStr, qty) {
-  qty = qty || 1;
+function rowAt(v, cid, date) {
+  return ((state.viewers[v] || {})[cid] || []).find(function (row) { return row.d === date; });
+}
+// With positive rows a safe ledger total bounds every viewer, category and date subtotal.
+function fitsLedger(added, removed) {
+  if (!countOK(added) || !countOK(removed)) return false;
+  var total = 0;
+  for (var name of Object.keys(state.viewers)) total += viewerTotal(name);
+  return countOK(total) && countOK(total - removed) && countOK(total - removed + added);
+}
+function quantityError() {
+  toast("수량은 0 이상의 정수로 입력해 주세요. 장부 전체 합계는 9,007,199,254,740,991개까지 가능해요.", false, true);
+  return false;
+}
+function addItem(vName, catId, dateStr, qty, editId) {
+  if (qty === undefined) qty = 1;
+  if (!validName(vName) || !catById(catId) || !validDate(dateStr)) {
+    toast("닉네임, 카테고리와 날짜를 확인해 주세요.", false, true);
+    return false;
+  }
+  if (!qty || !fitsLedger(qty, 0)) return quantityError();
+  appendCheckedItem(vName, catId, dateStr, qty, editId);
+  return true;
+}
+// Batch operations validate their final total once before changing any rows.
+function appendCheckedItem(vName, catId, dateStr, qty, editId) {
   if (!state.viewers[vName]) state.viewers[vName] = {};
   var cats = state.viewers[vName];
   if (!cats[catId]) cats[catId] = [];
-  cats[catId].push({ q: qty, d: dateStr });
+  var item = { q: qty, d: dateStr };
+  if (editId) item.editId = editId;
+  cats[catId].push(item);
   cats[catId] = normalize(cats[catId]);
 }
 function removeOne(vName, catId, exactDate) {
@@ -614,13 +999,14 @@ function removeOne(vName, catId, exactDate) {
   } else {
     row = arr[0];
   }
-  var removedDate = row.d;
+  var removedDate = row.d, previousId = row.editId;
+  delete row.editId;
   row.q -= 1;
   cats[catId] = normalize(arr);
   if (!cats[catId].length) delete cats[catId];
   var viewerGone = false;
   if (viewerTotal(vName) === 0) { delete state.viewers[vName]; viewerGone = true; }
-  return { d: removedDate, viewerGone: viewerGone };
+  return { d: removedDate, viewerGone: viewerGone, previousId: previousId };
 }
 
 /* ---------------- log + undo ---------------- */
@@ -646,7 +1032,32 @@ function logText(e) {
   }
   return "?";
 }
-function canRevert(e) { return !e.reverted && (e.type === "add" || e.type === "del" || e.type === "edit"); }
+function canRevert(e) { return !e.reverted && !e.stale && (e.type === "add" || e.type === "del" || e.type === "edit") && !!catById(e.cat); }
+// Keep the previous marker so undoing successive changes restores the edit chain.
+function trackChange(e, previousId) {
+  if (!previousId) return;
+  e.previousId = previousId;
+  var row = rowAt(e.v, e.cat, e.d);
+  if (row) row.editId = e.id;
+}
+function matchesEdit(e, row, index) {
+  if (!row || row.q < e.nq) return false;
+  if (e.destTotal !== undefined) return row.editId === e.id && row.q === e.destTotal;
+  // Old backups lack row markers. Refuse ambiguous changes since the edit.
+  if (row.editId || row.q !== e.nq) return false;
+  return !state.log.slice(0, index).some(function (later) {
+    if (later.type === "revert") {
+      var targetId = later.ofId;
+      later = targetId && state.log.find(function (entry) { return entry.id === targetId; });
+      if (!later) return true;
+    }
+    if (later.type === "import" && e.nd === null) return true;
+    if (later.from === e.v || later.to === e.v) return true;
+    if (later.v !== e.v) return false;
+    return later.type === "vdel" || (later.cat === e.cat &&
+      (later.d === e.nd || later.od === e.nd || later.nd === e.nd));
+  });
+}
 function revertEntry(id) {
   var e = null;
   for (var i = 0; i < state.log.length; i++) if (state.log[i].id === id) { e = state.log[i]; break; }
@@ -654,24 +1065,39 @@ function revertEntry(id) {
   var ok = false, msg = "";
   if (e.type === "add") {
     var r = removeOne(e.v, e.cat, e.d);
+    var remaining = rowAt(e.v, e.cat, e.d);
+    if (remaining && r && r.previousId === e.id && e.previousId) remaining.editId = e.previousId;
     if (r) { ok = true; msg = esc(e.v) + " 추가 취소됨"; }
     else msg = "되돌릴 수 없어요 — 이미 변경된 항목";
   } else if (e.type === "del") {
-    addItem(e.v, e.cat, e.d, 1);
+    var before = rowAt(e.v, e.cat, e.d);
+    if (!addItem(e.v, e.cat, e.d, 1)) return;
+    if (e.previousId && (before ? before.editId === e.id : e.emptied)) {
+      rowAt(e.v, e.cat, e.d).editId = e.previousId;
+    }
     ok = true; msg = esc(e.v) + " 복구됨" + (e.gone ? " · 카드 복원" : "");
   } else if (e.type === "edit") {
     var cats = state.viewers[e.v];
-    if (cats && cats[e.cat]) {
-      var arr = cats[e.cat], hit = null;
-      for (var j = 0; j < arr.length; j++) if (arr[j].d === e.nd && arr[j].q === e.nq) { hit = arr[j]; break; }
-      if (hit) { hit.q = e.oq; hit.d = e.od; cats[e.cat] = normalize(arr); ok = true; msg = esc(e.v) + " 수정 취소됨"; }
+    if (e.nq > 0 && cats && cats[e.cat]) {
+      var hit = rowAt(e.v, e.cat, e.nd);
+      if (matchesEdit(e, hit, i)) {
+        if (!fitsLedger(e.oq, e.nq)) return quantityError();
+        hit.q -= e.nq;
+        delete hit.editId;
+        if (e.destPreviousId) hit.editId = e.destPreviousId;
+        appendCheckedItem(e.v, e.cat, e.od, e.oq, e.sourcePreviousId);
+        ok = true; msg = esc(e.v) + " 수정 취소됨";
+      }
     }
-    if (!ok && e.nq === 0) { addItem(e.v, e.cat, e.od, e.oq); ok = true; msg = esc(e.v) + " 복구됨"; }
+    if (e.nq === 0) {
+      if (!addItem(e.v, e.cat, e.od, e.oq, e.sourcePreviousId)) return;
+      ok = true; msg = esc(e.v) + " 복구됨";
+    }
     if (!ok) msg = "되돌릴 수 없어요 — 이미 변경된 항목";
   }
   if (ok) {
     e.reverted = true;
-    pushLog({ type: "revert", of: logText(e) });
+    pushLog({ type: "revert", of: logText(e), ofId: e.id });
     persist(); renderAll(e.v);
     toast(msg, false);
   } else {
@@ -704,8 +1130,10 @@ var selCat = null, expanded = null, editingRow = null, backDate = null;
 function doAdd(vName, catId, dateStr) {
   var usedBackDate = dateStr === undefined;
   var d = usedBackDate ? (backDate || todayStr()) : dateStr;
-  addItem(vName, catId, d, 1);
+  var before = rowAt(vName, catId, d);
+  if (!addItem(vName, catId, d, 1)) return;
   var e = pushLog({ type: "add", v: vName, cat: catId, d: d, cn: catById(catId).name });
+  trackChange(e, before && before.editId);
   lastUndoId = e.id;
   if (usedBackDate) { backDate = null; updateDateBtn(); }
   persist(); renderAll(vName);
@@ -723,6 +1151,8 @@ function doDel(vName, catId) {
     return;
   }
   var e = pushLog({ type: "del", v: vName, cat: catId, d: r.d, gone: r.viewerGone, cn: cat.name });
+  trackChange(e, r.previousId);
+  if (r.previousId && !rowAt(vName, catId, r.d)) e.emptied = true;
   lastUndoId = e.id;
   if (r.viewerGone && expanded === vName) expanded = null;
   persist(); renderAll(r.viewerGone ? null : vName);
@@ -734,6 +1164,7 @@ function topAction(kind) {
   var name = $("viewerInput").value.trim();
   hideConfirmStrip();
   if (!name) { toast("닉네임을 입력하세요", false, true); $("viewerInput").focus(); return; }
+  if (!validName(name)) { toast("다른 닉네임을 입력하세요", false, true); return; }
   if (!selCat) { toast("카테고리를 선택하세요", false, true); return; }
   if (!state.viewers[name]) {
     if (kind === "del") {
@@ -754,17 +1185,30 @@ var pendingNew = null;
 function showConfirmStrip(name) {
   pendingNew = name;
   var s = $("confirmStrip");
-  s.innerHTML = "「<b>" + esc(name) + "</b>」 새 시청자로 만들까요?" +
-    ' <button class="yes" id="csYes">만들기</button><button class="no" id="csNo">취소</button>';
+  var matches = similarNames(name);
+  var label = nameLabels([name].concat(matches));
+  var prompt = matches.length ? "「<b>" + label(name) + "</b>」과 비슷한 닉네임이 있어요." +
+    matches.map(function(n) {
+      return '<button data-existing="' + esc(n) + '">기존 「' + label(n) + '」에 추가 · 현재 ' + viewerTotal(n) + '개</button>';
+    }).join("") : "「<b>" + esc(name) + "</b>」 새 시청자로 만들까요?";
+  s.innerHTML = prompt + '<button class="yes" id="csYes">' + (matches.length ? "별도 시청자로 만들기" : "만들기") +
+    '</button><button class="no" id="csNo">취소</button>';
   s.style.display = "flex";
-  $("csYes").addEventListener("click", confirmNewViewer);
+  s.querySelectorAll("[data-existing]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      var existing = b.dataset.existing;
+      if (!state.viewers[existing]) { hideConfirmStrip(); return; }
+      confirmNewViewer(existing);
+    });
+  });
+  $("csYes").addEventListener("click", function() { confirmNewViewer(); });
   $("csNo").addEventListener("click", hideConfirmStrip);
-  $("csYes").focus();
+  $(matches.length ? "csNo" : "csYes").focus();
 }
 function hideConfirmStrip() { pendingNew = null; $("confirmStrip").style.display = "none"; }
-function confirmNewViewer() {
+function confirmNewViewer(existing) {
   if (!pendingNew || !selCat) return;
-  var n = pendingNew;
+  var n = existing || pendingNew;
   hideConfirmStrip();
   doAdd(n, selCat);
   $("viewerInput").value = "";
@@ -777,7 +1221,7 @@ function renderChips() {
   var h = "";
   state.categories.forEach(function (c) {
     var p = palOf(c), on = selCat === c.id;
-    h += '<button class="chip' + (on ? " on" : "") + '" data-cat="' + c.id + '" style="background:' +
+    h += '<button class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" data-cat="' + c.id + '" style="background:' +
       (on ? p.tx : p.bg) + ";color:" + (on ? "#fff" : p.tx) + '">' + esc(c.name) + "</button>";
   });
   h += '<button class="chip mgr" id="catMgrBtn">＋ 카테고리 관리</button>';
@@ -790,29 +1234,35 @@ $("chipRow").addEventListener("click", function (ev) {
   var id = b.getAttribute("data-cat");
   selCat = selCat === id ? null : id;
   renderChips();
+  $("chipRow").querySelector('[data-cat="' + id + '"]').focus({preventScroll:true});
 });
 
 /* ---------------- render: suggestions ---------------- */
 function renderSuggest() {
   var q = $("viewerInput").value.trim(), s = $("suggestRow");
   if (!q) { s.style.display = "none"; s.innerHTML = ""; return; }
-  var m = viewerNames().filter(function (n) { return n.indexOf(q) !== -1 && n !== q; }).slice(0, 6);
+  var key = nameKey(q);
+  var m = viewerNames().filter(function (n) { return nameKey(n).includes(key) && n !== q; }).slice(0, 6);
   if (!m.length) { s.style.display = "none"; s.innerHTML = ""; return; }
+  var label = nameLabels([q].concat(m));
   s.innerHTML = m.map(function (n, i) {
-    return '<button class="sugPill' + (i === 0 ? " first" : "") + '" data-n="' + esc(n) + '">' + esc(n) + "</button>";
+    return '<button class="sugPill' + (i === 0 ? " first" : "") + '" data-n="' + esc(n) + '">' + label(n) + "</button>";
   }).join("");
   s.style.display = "flex";
 }
 $("suggestRow").addEventListener("click", function (ev) {
   var b = ev.target.closest("button");
   if (!b) return;
+  hideConfirmStrip();
   $("viewerInput").value = b.getAttribute("data-n");
   renderSuggest();
   $("viewerInput").focus();
 });
 $("viewerInput").addEventListener("input", function () { hideConfirmStrip(); renderSuggest(); });
 $("viewerInput").addEventListener("keydown", function (ev) {
-  if (ev.key !== "Enter") return;
+  if (ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229) return;
+  var typed = this.value.trim();
+  if (state.viewers[typed] || similarNames(typed).length) return;
   if (pendingNew) { confirmNewViewer(); return; }
   var first = $("suggestRow").querySelector(".sugPill");
   if (first && $("suggestRow").style.display !== "none") {
@@ -822,31 +1272,125 @@ $("viewerInput").addEventListener("keydown", function (ev) {
 });
 
 /* ---------------- render: summary + cards ---------------- */
+var categoryFilters = new Set();
+$("summary").addEventListener("click",function(ev) {
+  var button = ev.target.closest("[data-filter]");
+  if (!button) return;
+  var id = button.dataset.filter;
+  if (categoryFilters.has(id)) categoryFilters.delete(id);
+  else categoryFilters.add(id);
+  button.setAttribute("aria-pressed", String(categoryFilters.has(id)));
+  filterCards();
+});
 function renderSummary() {
   var h = "", any = false;
+  var available = new Set();
   state.categories.forEach(function (c) {
     var t = catTotalAll(c.id);
     if (!t) return;
     any = true;
     var p = palOf(c);
-    h += '<span class="sumChip" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + " ×" + t + "</span>";
+    available.add(c.id);
+    h += '<button type="button" class="sumChip" data-filter="'+esc(c.id)+'" aria-pressed="'+categoryFilters.has(c.id)+'" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + " ×" + t + "</button>";
   });
-  $("summary").innerHTML = any ? '<span class="lbl">전체:</span>' + h : "";
+  categoryFilters.forEach(function(id) { if (!available.has(id)) categoryFilters.delete(id); });
+  $("summary").innerHTML = h;
+  $("filterLabel").hidden = !any;
 }
 
+var ageLabels = ["0–6일","7–29일","30–89일","90일 이상","날짜 없음","미래 날짜"];
+function calendarDay(date) {
+  var parts = date.split("-").map(Number);
+  var result = new Date(0);
+  result.setUTCFullYear(parts[0],parts[1]-1,parts[2]);
+  return result.getTime()/86400000;
+}
+function agingRows() {
+  var today = calendarDay(todayStr());
+  var groups = ageLabels.map(function() { return []; });
+  viewerNames().forEach(function(name) {
+    state.categories.forEach(function(cat) {
+      (state.viewers[name][cat.id] || []).forEach(function(row) {
+        var days = row.d && today-calendarDay(row.d);
+        var index = !row.d ? 4 : days < 0 ? 5 : days < 7 ? 0 : days < 30 ? 1 : days < 90 ? 2 : 3;
+        groups[index].push({name:name,category:cat.name,date:row.d,qty:row.q});
+      });
+    });
+  });
+  return groups;
+}
+function openAging(index) {
+  var groups = agingRows();
+  var html = '<h2>전체 장부 · 보유 기간</h2>';
+  if (index === undefined) {
+    html += groups.map(function(rows,i) {
+      var total = rows.reduce(function(sum,r) { return sum+r.qty; },0);
+      return '<div class="snapshot"><span>'+ageLabels[i]+'</span><button class="mbtn gho" data-age="'+i+'" aria-label="'+ageLabels[i]+' 상세 '+total+'개" '+(total?'':'disabled')+'>'+total+'개 ›</button></div>';
+    }).join("");
+  } else {
+    html += '<h3>'+ageLabels[index]+'</h3><div class="prevWrap"><table class="prevTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>날짜</th><th>수량</th></tr></thead><tbody>'+
+      groups[index].sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(r){
+        return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.date||"날짜 없음")+'</td><td>'+r.qty+'</td></tr>';
+      }).join("")+'</tbody></table></div>';
+  }
+  openModal(html+'<div class="mrow">'+(index===undefined?'':'<button class="mbtn gho" id="ageBack">전체 보기</button>')+'<button class="mbtn pri" id="ageClose">닫기</button></div>');
+  $("ageClose").onclick = closeModal;
+  if ($("ageBack")) $("ageBack").onclick = function(){
+    openAging();
+    $("modalBox").querySelector('[data-age="'+index+'"]').focus();
+  };
+  $("modalBox").querySelectorAll("[data-age]").forEach(function(b){ b.onclick=function(){openAging(Number(b.dataset.age));}; });
+}
+$("ageOpen").onclick = function(){openAging();};
+
+// Hide existing nodes so filtering never discards an unfinished row edit.
+function filterCards() {
+  var query = nameKey($("viewerSearch").value);
+  var cards = $("cardWall").children, count = 0;
+  var selected = Array.from(categoryFilters);
+  for (var card of cards) {
+    card.hidden = !!query && !nameKey(card.dataset.card).includes(query) ||
+      !selected.every(function(id) { return (state.viewers[card.dataset.card][id] || []).some(function(r) { return r.q > 0; }); });
+    if (!card.hidden) count++;
+  }
+  $("clearSearch").hidden = !$("viewerSearch").value;
+  var conditions = [];
+  if (query) conditions.push("닉네임 「" + $("viewerSearch").value.trim() + "」");
+  if (selected.length) conditions.push("모두 보유 · " + selected.map(function(id) { return catById(id).name; }).join(" + "));
+  $("activeFilters").textContent = conditions.length ? "적용 중 · " + conditions.join(" / ") : "";
+  $("filterStatus").hidden = !conditions.length;
+  $("searchCount").textContent = (query || selected.length) ? "검색 결과 " + count + "명 / 전체 " + cards.length + "명" : "전체 " + cards.length + "명";
+  $("noResults").hidden = (!query && !selected.length) || count > 0;
+  $("emptyState").style.display = cards.length || query ? "none" : "block";
+}
+function clearSearch() {
+  $("viewerSearch").value = "";
+  filterCards();
+  $("viewerSearch").focus();
+}
+$("viewerSearch").addEventListener("input", filterCards);
+$("viewerSearch").addEventListener("compositionend", filterCards);
+$("viewerSearch").addEventListener("keydown", function(ev) {
+  if (ev.key === "Escape" && !ev.isComposing && ev.keyCode !== 229) clearSearch();
+});
+$("clearSearch").addEventListener("click", clearSearch);
+$("resetFilters").addEventListener("click", function() {
+  categoryFilters.clear();
+  $("summary").querySelectorAll("[data-filter]").forEach(function(b) { b.setAttribute("aria-pressed", "false"); });
+  clearSearch();
+});
 function renderCards(flashName) {
   var names = viewerNames(), wall = $("cardWall");
   /*펼친 카드는 항상 맨 위로, 나머지는 가나다순 유지 */
   if (expanded && state.viewers[expanded]) {
     names = [expanded].concat(names.filter(function (n) { return n !== expanded; }));
   }
-  $("emptyState").style.display = names.length ? "none" : "block";
   var h = "";
   names.forEach(function (v) {
     var open = expanded === v;
-    var inner = '<div class="vhead"><span class="vname">' + esc(v) + "</span>" +
-      (open ? '<button class="vmenuBtn" data-vm="' + esc(v) + '" title="이름변경/병합/삭제">⚙</button>' : "") +
-      '<span class="vtotal">총 ' + viewerTotal(v) + "개 " + (open ? "▲" : "▼") + "</span></div>";
+    var inner = '<div class="cardHeading"><button class="vhead" aria-expanded="' + open + '"><span class="vname">' + esc(v) + "</span>" +
+      '<span class="vtotal">총 ' + viewerTotal(v) + '개 <span aria-hidden="true">' + (open ? "▲" : "▼") + "</span></span></button>" +
+      (open ? '<button class="vmenuBtn" data-vm="' + esc(v) + '" aria-label="' + esc(v) + ' 시청자 관리" title="이름변경/병합/삭제">⚙</button>' : "") + "</div>";
     if (!open) {
       inner += '<div class="miniChips">';
       state.categories.forEach(function (c) {
@@ -865,8 +1409,8 @@ function renderCards(flashName) {
         inner += '<div class="catBlock"><div class="catBlockHead">' +
           '<span class="catTag" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + "</span>" +
           '<div class="catBtns">' +
-          '<button class="pmBtn plus" data-pm="add" data-v="' + esc(v) + '" data-c="' + c.id + '" title="오늘 날짜로 +1">＋</button>' +
-          '<button class="pmBtn minus" data-pm="del" data-v="' + esc(v) + '" data-c="' + c.id + '" title="오래된 것부터 −1">−</button>' +
+          '<button class="pmBtn plus" data-pm="add" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 추가" title="오늘 날짜로 +1">＋</button>' +
+          '<button class="pmBtn minus" data-pm="del" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 차감" title="오래된 것부터 −1">−</button>' +
           "</div></div>";
         inner += '<table class="rows">';
         arr.forEach(function (r, ri) {
@@ -890,6 +1434,7 @@ function renderCards(flashName) {
     h += '<div class="vcard' + (open ? " open" : "") + (flashName === v ? " flash" : "") + '" data-card="' + esc(v) + '">' + inner + "</div>";
   });
   wall.innerHTML = h;
+  filterCards();
   if (flashName || expanded) {
     var el = wall.querySelector('.vcard.open');
     if (el && expanded && justExpanded) {
@@ -899,6 +1444,13 @@ function renderCards(flashName) {
   }
 }
 var justExpanded = false;
+function focusViewer(name) {
+  var card = Array.from($("cardWall").children).find(function(node) {
+    return !node.hidden && node.dataset.card === name;
+  });
+  if (card) card.querySelector(".vhead").focus({preventScroll:true});
+  else $("viewerSearch").focus();
+}
 $("cardWall").addEventListener("click", function (ev) {
   var pm = ev.target.closest("[data-pm]");
   if (pm) {
@@ -922,11 +1474,12 @@ $("cardWall").addEventListener("click", function (ev) {
   if (!card) return;
   var name = card.getAttribute("data-card");
   if (expanded === name) {
-    if (ev.target.closest(".vhead")) { expanded = null; editingRow = null; renderCards(); }
+    if (ev.target.closest(".vhead")) { expanded = null; editingRow = null; renderCards(); focusViewer(name); }
     return;
   }
   expanded = name; editingRow = null; justExpanded = true;
   renderCards();
+  focusViewer(name);
 });
 function bindRowEditor() {
   var nd = $("edNoDate"), dd = $("edD");
@@ -943,16 +1496,28 @@ function saveRowEdit() {
   var v = editingRow.v, cid = editingRow.c, i = editingRow.i;
   var arr = (state.viewers[v] || {})[cid];
   if (!arr || !arr[i]) { editingRow = null; renderCards(); return; }
-  var nq = Math.max(0, parseInt($("edQ").value, 10) || 0);
+  var raw = $("edQ").value;
+  var nq = Number(raw);
   var nd = $("edNoDate").checked ? null : ($("edD").value || todayStr());
   var oq = arr[i].q, od = arr[i].d;
+  if (!/^\d+$/.test(raw) || !fitsLedger(nq, oq)) return quantityError();
+  if (!validDate(nd)) { toast("날짜를 확인해 주세요.", false, true); return; }
   if (nq === oq && nd === od) { editingRow = null; renderCards(); return; }
+  var sourcePreviousId = arr[i].editId;
+  var dest = nd !== od && rowAt(v, cid, nd);
   arr[i].q = nq; arr[i].d = nd;
   state.viewers[v][cid] = normalize(arr);
   if (!state.viewers[v][cid].length) delete state.viewers[v][cid];
   var gone = viewerTotal(v) === 0;
   if (gone) { delete state.viewers[v]; if (expanded === v) expanded = null; }
   var e = pushLog({ type: "edit", v: v, cat: cid, oq: oq, od: od, nq: nq, nd: nd, cn: catById(cid).name });
+  if (sourcePreviousId) e.sourcePreviousId = sourcePreviousId;
+  if (nq > 0) {
+    if (dest && dest.editId) e.destPreviousId = dest.editId;
+    var saved = rowAt(v, cid, nd);
+    e.destTotal = saved.q;
+    saved.editId = e.id;
+  }
   lastUndoId = e.id;
   editingRow = null;
   persist(); renderAll(gone ? null : v);
@@ -1000,10 +1565,49 @@ $("datePick").addEventListener("change", function () {
 });
 
 /* ---------------- modal helpers ---------------- */
-function openModal(html) { $("modalBox").innerHTML = html; $("ovl").classList.add("show"); }
-function closeModal() { $("ovl").classList.remove("show"); $("modalBox").innerHTML = ""; }
+var dialogTrigger = null;
+function openModal(html) {
+  var box = $("modalBox");
+  // A replacement dialog keeps the original launcher, even across confirmations.
+  if (!$("ovl").classList.contains("show")) dialogTrigger = document.activeElement;
+  box.innerHTML = html;
+  box.querySelector("h2").id = "modalTitle";
+  $("ovl").classList.add("show");
+  $("appSurface").inert = true;
+  $("toastUndo").disabled = true;
+  box.scrollTop = 0;
+  box.focus({preventScroll:true});
+}
+function closeModal() {
+  if (!$("ovl").classList.contains("show")) return;
+  var trigger = dialogTrigger;
+  dialogTrigger = null;
+  $("ovl").classList.remove("show");
+  $("modalBox").innerHTML = "";
+  $("appSurface").inert = false;
+  $("toastUndo").disabled = false;
+  if (trigger && trigger.dataset.vm && !trigger.isConnected) {
+    focusViewer(expanded || trigger.dataset.vm);
+    return;
+  }
+  if (trigger && !trigger.isConnected && trigger.id) trigger = $(trigger.id);
+  if (trigger && trigger.isConnected && trigger !== document.body && trigger.getClientRects().length) trigger.focus();
+  else $("jsonBtn").focus();
+}
 $("ovl").addEventListener("click", function (ev) { if (ev.target === this) closeModal(); });
-document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closeModal(); });
+document.addEventListener("keydown", function (ev) {
+  if (!$("ovl").classList.contains("show") || ev.isComposing || ev.keyCode === 229) return;
+  if (ev.key === "Escape") { ev.preventDefault(); closeModal(); return; }
+  if (ev.key !== "Tab") return;
+  var box = $("modalBox");
+  var items = Array.from(box.querySelectorAll("button,input,select,textarea,summary,a[href],[tabindex]"))
+    .filter(function(el) { return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length; });
+  var first = items[0], last = items[items.length - 1];
+  if (!items.includes(document.activeElement) || document.activeElement === (ev.shiftKey ? first : last)) {
+    ev.preventDefault();
+    ((ev.shiftKey ? last : first) || box).focus();
+  }
+});
 
 /* ---------------- viewer menu (rename / merge / delete) ---------------- */
 function openViewerMenu(v) {
@@ -1029,12 +1633,20 @@ function openViewerMenu(v) {
     var to = $("rnInput").value.trim();
     if (!to || to === v) return;
     if (state.viewers[to]) { toast("「" + esc(to) + "」 이미 있어요 — 병합을 사용하세요", false, true); return; }
-    state.viewers[to] = state.viewers[v];
-    delete state.viewers[v];
-    if (expanded === v) expanded = to;
-    pushLog({ type: "rename", from: v, to: to });
-    persist(); renderAll(to); closeModal();
-    toast("이름 변경: " + esc(v) + " → <b>" + esc(to) + "</b>", false);
+    function rename() {
+      state.viewers[to] = state.viewers[v];
+      delete state.viewers[v];
+      if (expanded === v) expanded = to;
+      pushLog({ type: "rename", from: v, to: to });
+      persist(); renderAll(to); closeModal();
+      toast("이름 변경: " + esc(v) + " → <b>" + esc(to) + "</b>", false);
+    }
+    var matches = similarNames(to, v);
+    if (!matches.length) { rename(); return; }
+    var label = nameLabels([v, to].concat(matches));
+    confirmModal("비슷한 닉네임이 있어요", '<div class="nameWarning">기존 시청자 「' +
+      matches.map(label).join("」, 「") + "」와 별도로 「" + label(v) + "」의 이름을 「" +
+      label(to) + "」으로 변경할까요?</div>", "별도로 이름 변경", rename);
   });
   $("mgBtn").addEventListener("click", function () {
     var to = $("mgSel").value;
@@ -1042,8 +1654,9 @@ function openViewerMenu(v) {
     var n = viewerTotal(v);
     confirmModal("병합할까요?", "「" + esc(v) + "」의 " + n + "개 항목을 「" + esc(to) + "」에게 옮기고 「" + esc(v) + "」 카드는 삭제돼요.", "병합", function () {
       var src = state.viewers[v] || {};
+      if (!fitsLedger(0, 0)) return quantityError();
       for (var cid in src) {
-        src[cid].forEach(function (r) { addItem(to, cid, r.d, r.q); });
+        src[cid].forEach(function (r) { appendCheckedItem(to, cid, r.d, r.q); });
       }
       delete state.viewers[v];
       if (expanded === v) expanded = to;
@@ -1098,6 +1711,7 @@ function openCatMgr() {
     var n = $("ncName").value.trim();
     if (!n) return;
     if (catByName(n)) { toast("이미 있는 카테고리예요", false, true); return; }
+    if (!countOK(state.nextCatId + 1)) { toast("카테고리 번호 한도를 초과했어요.", false, true); return; }
     var usedPals = state.categories.map(function (c) { return c.pal % PALETTE.length; });
     var pal = 0;
     for (var i = 0; i < PALETTE.length; i++) if (usedPals.indexOf(i) === -1) { pal = i; break; }
@@ -1145,7 +1759,35 @@ $("importBtn").addEventListener("click", function () {
   );
   $("impClose").addEventListener("click", closeModal);
   $("impParse").addEventListener("click", parseImport);
+  $("impText").addEventListener("input", function() { $("impPreview").textContent = ""; });
 });
+function importNameWarning(rows) {
+  var groups = new Map();
+  rows.forEach(function(r) {
+    var key = nameKey(r.name);
+    if (!groups.has(key)) groups.set(key, { names: new Set(), repeated: new Set(), existing: [] });
+    var group = groups.get(key);
+    if (group.names.has(r.name)) group.repeated.add(r.name);
+    group.names.add(r.name);
+  });
+  Object.keys(state.viewers).forEach(function(n) {
+    var group = groups.get(nameKey(n));
+    if (!group) return;
+    if (group.names.has(n)) group.existing.push(n);
+    group.names.add(n);
+  });
+  var warnings = [];
+  groups.forEach(function(group) {
+    var label = nameLabels(group.names);
+    if (group.existing.length) warnings.push("기존 수량에 추가 · 「" + group.existing.map(label).join("」, 「") + "」");
+    if (group.names.size > 1) warnings.push("비슷한 닉네임 · 「" + Array.from(group.names, label).join("」, 「") + "」");
+    if (group.repeated.size) warnings.push("중복 행 · 「" + Array.from(group.repeated, label).join("」, 「") + "」");
+  });
+  if (!warnings.length) return "";
+  return '<div class="noteBox nameWarning"><b>닉네임을 확인해 주세요</b><br>' +
+    warnings.join("<br>") + '<br>표기가 다른 이름은 별도로 저장하고, 똑같은 이름의 수량은 더해요.' +
+    '<label><input type="checkbox" id="impAcknowledge"> 닉네임과 수량 처리 방식을 확인했어요</label></div>';
+}
 function parseImport() {
   var txt = $("impText").value.replace(/\r/g, "");
   var lines = txt.split("\n").filter(function (l) { return l.trim(); });
@@ -1167,12 +1809,14 @@ function parseImport() {
     var cells = lines[r].split("\t");
     var name = (cells[0] || "").trim();
     if (!name) continue;
+    if (!validName(name)) { out.textContent = (r + 1) + "행의 닉네임을 변경해 주세요."; return; }
     var row = { name: name, counts: [], bad: [] };
     for (var ci = 1; ci < header.length; ci++) {
       var raw = (cells[ci] || "").trim();
       var isBad = raw !== "" && !/^\d+$/.test(raw);
       if (isBad) badCount++;
-      var q = isBad ? 0 : (parseInt(raw, 10) || 0);
+      var q = isBad ? 0 : Number(raw);
+      if (!countOK(q)) { out.textContent = (r + 1) + "행의 수량이 너무 커요."; return; }
       row.counts.push(q);
       row.bad.push(isBad);
       if (cols[ci - 1] === "SKIP") skipped += q;
@@ -1181,6 +1825,7 @@ function parseImport() {
     rows.push(row);
   }
   if (!rows.length) { out.innerHTML = '<div class="noteBox" style="color:var(--danger-deep);">데이터 줄을 찾지 못했어요.</div>'; return; }
+  if (!countOK(skipped) || !fitsLedger(items, 0)) { out.textContent = "수량 합계가 너무 커서 가져올 수 없어요."; return; }
   var th = "<tr><th>닉네임</th>";
   for (var hi = 1; hi < header.length; hi++) {
     th += "<th>" + esc(header[hi]) + (cols[hi - 1] === "SKIP" ? "<br><span style='color:var(--danger-deep);'>제외</span>" :
@@ -1193,14 +1838,21 @@ function parseImport() {
       return "<td" + (cols[qi] === "SKIP" ? ' style="color:#ccb;text-decoration:line-through;"' : "") + ">" + (q || "") + "</td>";
     }).join("") + "</tr>";
   }).join("");
+  var warning = importNameWarning(rows);
   out.innerHTML =
     '<div class="noteBox"><b>' + rows.length + "명 · " + items + "개</b> 항목을 날짜 없음으로 불러와요." +
     (newCats.length ? "<br>새 카테고리 생성: <b>" + newCats.map(esc).join(", ") + "</b>" : "") +
     (skipped ? "<br>기타 " + skipped + "개는 제외돼요." : "") +
     (badCount ? "<br><span style='color:var(--danger-deep);font-weight:800;'>⚠ 숫자가 아닌 칸 " + badCount + "개(빨간 !)는 0으로 처리돼요. 확인 후 진행하세요.</span>" : "") + "</div>" +
     '<div class="prevWrap"><table class="prevTable">' + th + tb + "</table></div>" +
-    '<div class="mrow"><button class="mbtn pri" id="impGo">이대로 가져오기</button></div>';
+    warning + '<div class="mrow"><button class="mbtn pri" id="impGo"' + (warning ? " disabled" : "") + '>이대로 가져오기</button></div>';
+  if (warning) $("impAcknowledge").addEventListener("change", function() {
+    $("impGo").disabled = !this.checked;
+  });
   $("impGo").addEventListener("click", function () {
+    if (warning && !$("impAcknowledge").checked) return;
+    if (!fitsLedger(items, 0)) return quantityError();
+    if (!countOK(state.nextCatId + newCats.length)) { toast("카테고리 번호 한도를 초과했어요.", false, true); return; }
     newCats.forEach(function (n) {
       if (catByName(n)) return;
       var usedPals = state.categories.map(function (c) { return c.pal % PALETTE.length; });
@@ -1215,7 +1867,7 @@ function parseImport() {
     });
     rows.forEach(function (rw) {
       rw.counts.forEach(function (q, qi) {
-        if (q > 0 && colIds[qi]) addItem(rw.name, colIds[qi], null, q);
+        if (q > 0 && colIds[qi]) appendCheckedItem(rw.name, colIds[qi], null, q);
       });
     });
     pushLog({ type: "import", nV: rows.length, nI: items, skip: skipped });
@@ -1227,7 +1879,9 @@ function parseImport() {
 /* ---------------- JSON backup ---------------- */
 $("jsonBtn").addEventListener("click", function () {
   openModal(
-    "<h2>💾 백업</h2>" +
+    "<h2>💾 백업 및 복원</h2>" +
+    '<div class="hint">이 브라우저에 최근 7일간 사용한 날의 첫 장부, 업데이트 전 사본과 교체 직전 사본을 보관해요. 브라우저 데이터를 지우면 백업도 삭제돼요.</div>' +
+    '<div id="snapshots" style="margin-bottom:16px"></div>' +
     '<button class="mbtn pri" id="expBtn" style="width:100%;">JSON 파일로 내보내기</button>' +
     '<div class="hint" style="margin-top:4px;">현재 장부 전체를 파일로 저장해요. 큰 변경 전엔 꼭 한 번!</div>' +
     '<div style="margin-top:16px;"><b style="font-size:14px;">JSON 불러오기</b>' +
@@ -1235,12 +1889,42 @@ $("jsonBtn").addEventListener("click", function () {
     '<input type="file" id="impFile" accept=".json" style="margin-top:6px;font-size:13px;"></div>' +
     '<div class="mrow"><button class="mbtn gho" id="bkClose">닫기</button></div>'
   );
+  var copies = [];
+  try { copies = backupKeys(); } catch (e) { warnStorage("자동 백업을 읽을 수 없어요."); }
+  $("snapshots").innerHTML = copies.map(function(item,i) {
+    var kind = item.key.slice(backupPrefix.length);
+    var label = kind === "upgrade" ? "v1.1.0 업데이트 전" : kind.startsWith("restore") ? "기기 교체 전" : kind === "sheet" ? "시트 교체 전" : "자동 백업";
+    return '<div class="snapshot"><div><b>'+label+'</b> · '+Object.keys(item.data.viewers).length+
+      '명<small>'+new Date(item.time).toLocaleString("ko-KR")+'</small></div>'+
+      '<button class="mbtn gho" data-restore="'+i+'">복원</button></div>';
+  }).join("") || '<div class="noteBox">아직 복원할 백업이 없어요.</div>';
+  $("snapshots").onclick = function(ev) {
+    var button = ev.target.closest("[data-restore]");
+    if (!button) return;
+    var item = copies[button.dataset.restore];
+    confirmModal("백업으로 복원할까요?", summary(item.data)+(unreadableRaw !== null ? "<br>읽을 수 없는 원본은 교체돼요. 원본을 먼저 다운로드하세요." : "<br>현재 기기의 장부를 백업한 뒤 교체해요. 시트 연결은 유지돼요."), "복원",function() {
+      if (replaceLedger(item.data)) toast("백업에서 복원했어요",false);
+    },true);
+  };
   $("bkClose").addEventListener("click", closeModal);
+  if ($("ledgerMain").hidden && unreadableRaw === null) {
+    $("expBtn").disabled = true;
+    $("expBtn").nextElementSibling.textContent = "저장소에서 원본을 읽을 수 없어 내보내기를 중단했어요.";
+  }
+  if (upgradeBlocked) {
+    $("impFile").disabled = true;
+    $("snapshots").querySelectorAll("[data-restore]").forEach(function(b) { b.disabled = true; });
+    $("expBtn").nextElementSibling.textContent = "업데이트 전 백업을 완료할 때까지 내보내기만 가능해요.";
+  }
+  if (unreadableRaw !== null) {
+    $("expBtn").textContent = "읽을 수 없는 원본 다운로드";
+    $("expBtn").nextElementSibling.textContent = "복원하면 원본이 교체되니 먼저 다운로드하세요. 시트 연결 주소가 포함될 수 있어 공유에 주의하세요.";
+  }
   $("expBtn").addEventListener("click", function () {
-    var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    var blob = new Blob([unreadableRaw !== null ? unreadableRaw : JSON.stringify(backupCopy(state), null, 2)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "요모기록부_백업_" + todayStr() + ".json";
+    a.download = (unreadableRaw !== null ? "요모기록부_원본_" : "요모기록부_백업_") + todayStr() + ".json";
     a.click();
     URL.revokeObjectURL(a.href);
     toast("백업 파일 저장됨", false);
@@ -1252,14 +1936,9 @@ $("jsonBtn").addEventListener("click", function () {
     rd.onload = function () {
       var data;
       try { data = JSON.parse(rd.result); } catch (e) { toast("JSON 파일을 읽을 수 없어요", false, true); return; }
-      if (!data || !data.viewers || !data.categories) { toast("요모 기록부 백업 파일이 아니에요", false, true); return; }
+      if (!validLedger(data)) { toast("요모 기록부 백업 파일이 아니에요", false, true); return; }
       confirmModal("장부를 교체할까요?", "현재 장부가 파일 내용(" + Object.keys(data.viewers).length + "명)으로 완전히 바뀌어요.", "교체", function () {
-        var url = state.sheetUrl;
-        state = data;
-        state.sheetUrl = state.sheetUrl || url;
-        expanded = null; selCat = null;
-        persist(); renderAll(); renderChips(); closeModal();
-        toast("백업에서 복원됨", false);
+        if (replaceLedger(data)) toast("백업에서 복원됨", false);
       }, true);
     };
     rd.readAsText(f);
@@ -1268,24 +1947,70 @@ $("jsonBtn").addEventListener("click", function () {
 
 /* ---------------- Google Sheets sync ---------------- */
 var syncTimer = null, retryTimer = null, syncState = "idle";
-var APPS_SCRIPT_CODE =
-'function doGet() {\n' +
-'  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("데이터");\n' +
-'  var val = sh ? sh.getRange("A1").getValue() : "";\n' +
-'  return ContentService.createTextOutput(val || "{}").setMimeType(ContentService.MimeType.JSON);\n' +
-'}\n' +
-'function doPost(e) {\n' +
-'  var body = JSON.parse(e.postData.contents);\n' +
-'  var ss = SpreadsheetApp.getActiveSpreadsheet();\n' +
-'  var dsh = ss.getSheetByName("데이터") || ss.insertSheet("데이터");\n' +
-'  dsh.getRange("A1").setValue(JSON.stringify({ updatedAt: body.updatedAt, state: body.state }));\n' +
-'  var lsh = ss.getSheetByName("장부") || ss.insertSheet("장부");\n' +
-'  lsh.clear();\n' +
-'  var rows = [["닉네임", "카테고리", "수량", "날짜"]].concat(body.rows || []);\n' +
-'  lsh.getRange(1, 1, rows.length, 4).setValues(rows);\n' +
-'  lsh.setFrozenRows(1);\n' +
-'  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);\n' +
-'}';
+var APPS_SCRIPT_CODE = `// Apps Script 서비스 + → Google Sheets API (Sheets v4)를 추가하세요.
+// 요모 기록부 v1.1.0 — 기존 데이터 시트 A1을 그대로 사용합니다.
+function jsonResponse(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}
+function readLedger(ss) {
+  var sheet = ss.getSheetByName("데이터");
+  var raw = sheet && sheet.getRange("A1").getValue();
+  var data = raw ? JSON.parse(raw) : {};
+  if (raw && (!data.state || !data.updatedAt)) throw new Error("Invalid ledger");
+  data.revision = data.revision || (raw ? "legacy-" + data.updatedAt : "empty");
+  data.protocol = 2;
+  return data;
+}
+function doGet() {
+  return jsonResponse(readLedger(SpreadsheetApp.getActiveSpreadsheet()));
+}
+function doPost(e) {
+  var body = JSON.parse(e.postData.contents);
+  if (body.protocol !== 2 || !body.state || !body.state.viewers ||
+      !Array.isArray(body.state.categories) || !Array.isArray(body.rows) || !body.updatedAt) {
+    return jsonResponse({ok:false, error:"upgrade"});
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (readLedger(ss).revision !== body.base) return jsonResponse({ok:false, conflict:true});
+    var revision = Utilities.getUuid();
+    var saved = JSON.stringify({updatedAt:body.updatedAt, state:body.state, revision:revision});
+    if (saved.length > 50000) return jsonResponse({ok:false, error:"size"});
+    if (typeof Sheets === "undefined") return jsonResponse({ok:false,error:"service"});
+    var rows = [["닉네임","카테고리","수량","날짜"]].concat(body.rows);
+    var ledger = ss.getSheetByName("장부") || ss.insertSheet("장부");
+    var sheet = ss.getSheetByName("데이터") || ss.insertSheet("데이터");
+    SpreadsheetApp.flush();
+    var id = ledger.getSheetId(), requests = [];
+    var extra = rows.length - ledger.getMaxRows();
+    if (extra > 0) requests.push({appendDimension:{sheetId:id,dimension:"ROWS",length:extra}});
+    // Both tabs commit together. An explicit range also clears obsolete rows.
+    requests.push({updateCells:{
+      range:{sheetId:id,startRowIndex:0,endRowIndex:Math.max(ledger.getLastRow(),rows.length),
+             startColumnIndex:0,endColumnIndex:4},
+      fields:"userEnteredValue",
+      rows:rows.map(function(row) {
+        return {values:row.map(function(value) {
+          return {userEnteredValue:typeof value === "number" ? {numberValue:value} : {stringValue:String(value)}};
+        })};
+      })
+    }});
+    requests.push({updateSheetProperties:{
+      properties:{sheetId:id,gridProperties:{frozenRowCount:1}},fields:"gridProperties.frozenRowCount"
+    }});
+    requests.push({updateCells:{
+      start:{sheetId:sheet.getSheetId(),rowIndex:0,columnIndex:0},
+      rows:[{values:[{userEnteredValue:{stringValue:saved}}]}],fields:"userEnteredValue"
+    }});
+    Sheets.Spreadsheets.batchUpdate({requests:requests},ss.getId());
+    return jsonResponse({ok:true, revision:revision});
+  } finally {
+    lock.releaseLock();
+  }
+}
+`;
 
 function setSyncPill(cls, txt) {
   var p = $("syncPill");
@@ -1311,93 +2036,146 @@ function flatRows() {
   });
   return rows;
 }
+var syncEpoch = 0, syncing = false, conflict = null;
+function resetSync() {
+  syncEpoch++;
+  clearTimeout(syncTimer); clearTimeout(retryTimer);
+  syncing = false; conflict = null;
+  $("pullBanner").style.display = "none";
+  syncState = "idle"; refreshSyncPill();
+}
 function scheduleSync() {
-  if (!state.sheetUrl) return;
+  if (!state.sheetUrl || conflict || syncing || storageBlocked) return;
+  clearTimeout(syncTimer); clearTimeout(retryTimer);
   syncState = "wait"; refreshSyncPill();
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(pushSync, 3000);
+  syncTimer = setTimeout(initialSync, 900);
 }
-function syncPayload() {
-  return JSON.stringify({
-    updatedAt: state.updatedAt,
-    state: { categories: state.categories, nextCatId: state.nextCatId, viewers: state.viewers },
-    rows: flatRows()
-  });
+function sharedData(s) {
+  return {categories:s.categories, nextCatId:s.nextCatId, viewers:s.viewers};
 }
-function pushSync() {
-  if (!state.sheetUrl) return;
-  fetch(state.sheetUrl, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: syncPayload(),
-    redirect: "follow"
-  }).then(function (res) {
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    return res.text();
-  }).then(function (txt) {
-    var body;
-    try { body = JSON.parse(txt); } catch (e) { throw new Error("bad response"); }
-    if (!body || body.ok !== true) throw new Error("script error");
-    syncState = "ok"; refreshSyncPill();
-    clearTimeout(retryTimer);
-  }).catch(function () {
-    syncState = "err"; refreshSyncPill();
-    clearTimeout(retryTimer);
-    retryTimer = setTimeout(pushSync, 30000);
-  });
-}
-window.addEventListener("pagehide", function () {
-  if (state && state.sheetUrl && syncState === "wait" && navigator.sendBeacon) {
-    clearTimeout(syncTimer);
-    navigator.sendBeacon(state.sheetUrl, new Blob([syncPayload()], { type: "text/plain;charset=utf-8" }));
-  }
-});
 function applyRemote(remote) {
-  state.categories = remote.state.categories || state.categories;
-  state.nextCatId = remote.state.nextCatId || state.nextCatId;
-  state.viewers = remote.state.viewers || {};
-  state.log = remote.state.log || state.log;
-  state.updatedAt = remote.updatedAt;
-  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
-  expanded = null;
-  renderAll(); renderChips();
+  var data = Object.assign({categories:state.categories,nextCatId:state.nextCatId}, remote.state, {updatedAt:remote.updatedAt});
+  if (!data.log) data.log = state.log.map(function(entry) {
+    return Object.assign({},entry,{stale:true});
+  });
+  if (!replaceLedger(data,remote)) return false;
+  if (remote.protocol === 2) { syncState = "ok"; refreshSyncPill(); }
+  else upgradeNotice();
+  toast("시트에서 불러왔어요",false);
+  return true;
 }
-/* smart sync on load / connect: never overwrites data blindly.
-   - empty here + data on sheet  -> load silently (nothing local to lose)
-   - data both sides, sheet newer -> ask before replacing
-   - data here, sheet empty/older -> push local up */
-function initialSync() {
-  if (!state.sheetUrl) return;
-  fetch(state.sheetUrl + (state.sheetUrl.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now(), { redirect: "follow" })
-    .then(function (r) { return r.json(); })
-    .then(function (remote) {
-      var localN = Object.keys(state.viewers).length;
-      var remoteOk = remote && remote.state && remote.updatedAt;
-      var remoteN = remoteOk ? Object.keys(remote.state.viewers || {}).length : 0;
-      if (remoteOk && remoteN > 0 && localN === 0) {
-        applyRemote(remote);
-        toast("시트에서 <b>" + remoteN + "명</b>의 장부를 불러왔어요", false);
-        return;
+function notice(message, label, action) {
+  $("pullMsg").textContent = message;
+  $("pullYes").textContent = label;
+  $("pullYes").onclick = action;
+  $("pullBanner").style.display = "flex";
+}
+function upgradeNotice() {
+  setSyncPill("err","업로드 중지");
+  notice("시트 보호를 위해 Apps Script를 업데이트해 주세요. 이 기기에는 계속 저장돼요.","설정 보기",function(){
+    $("sheetBtn").click(); document.querySelector(".guide").open = true;
+  });
+}
+function summary(s) {
+  if (!s) return "빈 시트";
+  var total = 0;
+  Object.values(s.viewers).forEach(function(cats) {
+    Object.values(cats).forEach(function(rows) { rows.forEach(function(row) { total += row.q; }); });
+  });
+  return Object.keys(s.viewers).length+"명 · "+total+"개 · "+(s.updatedAt ? new Date(s.updatedAt).toLocaleString("ko-KR") : "날짜 없음");
+}
+function showConflict(remote) {
+  conflict = remote;
+  setSyncPill("err","동기화 보류");
+  notice("시트와 이 기기의 장부가 달라요. 선택할 때까지 이 기기에만 저장해요.","비교하기",function(){
+    var sheet = remote.state && Object.assign({},remote.state,{updatedAt:remote.updatedAt});
+    openModal('<h2>어떤 장부를 사용할까요?</h2><div class="noteBox">이 기기 · '+summary(state)+
+      '<br>구글 시트 · '+summary(sheet)+'</div><div class="hint">선택한 장부가 다른 장부를 대체해요. 교체 전 사본은 백업에서 확인할 수 있어요.</div>'+
+      '<div class="mrow"><button class="mbtn gho" id="later">나중에</button>'+
+      (sheet ? '<button class="mbtn pri" id="useSheet">시트 사용</button>' : '')+
+      '<button class="mbtn pri" id="useLocal">이 기기 사용</button></div>');
+    $("later").onclick = closeModal;
+    if (sheet) $("useSheet").onclick = function(){
+      confirmModal("시트 장부로 교체할까요?", "이 기기의 현재 장부를 백업한 뒤 교체해요.", "교체", function(){
+        if (conflict !== remote) return;
+        closeModal(); resetSync(); initialSync(remote.revision, true);
+      },true);
+    };
+    $("useLocal").onclick = function(){
+      confirmModal("시트에 덮어쓸까요?", "다른 기기에서도 이 장부가 보이게 돼요.", "덮어쓰기",function(){
+        if (conflict !== remote || (sheet && !snapshot(sheet,"sheet"))) return;
+        closeModal(); resetSync(); initialSync(remote.revision);
+      },true);
+    };
+  });
+}
+function connect(url) {
+  if (url && !/^https:\/\/script\.google\.com\//.test(url)) return false;
+  var next = Object.assign({},state,{sheetUrl:url});
+  if (url !== state.sheetUrl) delete next.base;
+  if (!storeLocal(next)) return false;
+  state = next; resetSync();
+  return true;
+}
+async function initialSync(approved, pulling) {
+  var startRaw = lastRaw;
+  if (!state.sheetUrl || syncing || conflict || storageBlocked) return;
+  var epoch = syncEpoch, url = state.sheetUrl;
+  clearTimeout(syncTimer); clearTimeout(retryTimer);
+  syncing = true; syncState = "wait"; refreshSyncPill();
+  try {
+    var result = await fetch(url+(url.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(30000)});
+    if (!result.ok) throw Error();
+    var remote = await result.json();
+    if (epoch !== syncEpoch || storageBlocked) return;
+    if (!remote || (remote.state && !validLedger(remote.state))) throw Error();
+    if (remote.protocol !== 2 || !remote.revision) {
+      if (remote.state && !state.updatedAt && !viewerNames().length) applyRemote(remote);
+      upgradeNotice(); return;
+    }
+    if (!remote.state && remote.revision !== "empty") throw Error();
+    if (pulling) {
+      if (startRaw !== lastRaw || approved !== remote.revision || !remote.state) {
+        showConflict(remote);
+        toast("장부가 변경됐어요. 최신 내용을 다시 확인해 주세요.",false,true);
+      } else if (!applyRemote(remote)) showConflict(remote);
+      return;
+    }
+    var content = JSON.stringify(sharedData(state));
+    if (remote.state && content === JSON.stringify(sharedData(remote.state))) {
+      state.base = remote.revision;
+    } else if (!state.updatedAt && !viewerNames().length && approved === undefined) {
+      if (remote.state) { if (!applyRemote(remote)) throw Error(); return; }
+      state.base = remote.revision;
+    } else {
+      if (approved !== undefined ? approved !== remote.revision :
+          state.base !== remote.revision && !(remote.revision === "empty" && !state.base)) {
+        showConflict(remote); return;
       }
-      if (remoteOk && remote.updatedAt > state.updatedAt && localN > 0) {
-        $("pullBanner").style.display = "flex";
-        $("pullYes").onclick = function () {
-          confirmModal("시트 데이터로 교체할까요?",
-            "현재 이 컴퓨터의 장부(" + localN + "명)가 시트에 저장된 내용(" + remoteN + "명)으로 완전히 바뀌어요.<br>이 컴퓨터에서만 기록한 내용이 있다면 사라져요.",
-            "교체", function () {
-              applyRemote(remote);
-              $("pullBanner").style.display = "none";
-              closeModal();
-              toast("시트에서 불러왔어요", false);
-            }, true);
-        };
-        $("pullNo").onclick = function () { $("pullBanner").style.display = "none"; };
-        return;
-      }
-      if (localN > 0 && (!remoteOk || remote.updatedAt < state.updatedAt)) {
-        scheduleSync();
-      }
-    }).catch(function () {});
+      var res = await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+        signal:AbortSignal.timeout(40000),body:JSON.stringify({protocol:2,base:remote.revision,
+          updatedAt:state.updatedAt,state:sharedData(state),rows:flatRows()})});
+      if (!res.ok) throw Error();
+      var reply = await res.json();
+      if (epoch !== syncEpoch || storageBlocked) return;
+      if (reply.conflict) { syncTimer = setTimeout(initialSync,250); return; }
+      if (reply.error === "service") { setSyncPill("err","Google Sheets API 추가 필요"); return; }
+      if (reply.error === "size") { setSyncPill("err","시트 용량 초과 · 기기 저장"); return; }
+      if (!reply.ok || !reply.revision) throw Error();
+      state.base = reply.revision;
+    }
+    if (!storeLocal(state)) return;
+    if (JSON.stringify(sharedData(state)) !== content) {
+      syncTimer = setTimeout(initialSync,250); return;
+    }
+    syncState = "ok"; refreshSyncPill();
+  } catch (err) {
+    if (epoch !== syncEpoch) return;
+    syncState = "err"; refreshSyncPill();
+    retryTimer = setTimeout(initialSync,30000);
+  } finally {
+    if (epoch === syncEpoch) syncing = false;
+  }
 }
 /* pick up #sync=<sheetUrl> from a share link, store it, then scrub the address bar */
 function readHashUrl() {
@@ -1406,9 +2184,12 @@ function readHashUrl() {
   if (!m) return;
   var url = "";
   try { url = decodeURIComponent(m[1]); } catch (e) { url = m[1]; }
-  if (url.indexOf("https://script.google.com/") === 0) {
-    state.sheetUrl = url;
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+  if (url.indexOf("https://script.google.com/") === 0 && url !== state.sheetUrl) {
+    if (state.sheetUrl || state.updatedAt || viewerNames().length) {
+      confirmModal("다른 시트에 연결할까요?", "공유 링크를 열었어요. 연결하면 이 장부가 새 시트에 업로드될 수 있어요. 신뢰하는 링크인지 확인하세요.", "연결", function() {
+        if (connect(url)) { closeModal(); initialSync(); }
+      },true);
+    } else connect(url);
   }
   if (history.replaceState) history.replaceState(null, "", location.pathname + location.search);
   else location.hash = "";
@@ -1436,14 +2217,14 @@ $("sheetBtn").addEventListener("click", function () {
     '<div class="mrow" style="justify-content:flex-start;"><button class="mbtn pri" id="surlSave">저장</button>' +
     '<button class="mbtn gho" id="surlTest">연결 테스트</button><span id="surlMsg" style="font-size:13px;font-weight:700;align-self:center;"></span></div>' +
     '<div id="shareBox" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);">' +
-    '<b style="font-size:14px;">시청자에게 보낼 링크</b>' +
-    '<div class="hint">이 링크를 보내면, 그 사람이 열었을 때 지금 시트의 장부가 자동으로 나타나요. (저장소 소스에는 URL이 들어가지 않아 안전해요.)</div>' +
+    '<b style="font-size:14px;">공동 관리용 링크</b>' +
+    '<div class="hint">링크를 가진 사람은 장부를 읽고 수정할 수 있어요. 신뢰하는 관리자에게만 공유하세요.</div>' +
     '<div style="display:flex;gap:8px;margin-top:6px;"><input type="text" id="shareLink" readonly style="flex:1;font-size:12px;">' +
     '<button class="mbtn pri" id="shareCopy">복사</button></div></div>' +
-    '<details class="guide"><summary>처음이라면? 설정 방법 (약 5분, 1회)</summary><ol>' +
+    '<details class="guide"><summary>설치 및 업데이트 방법 · v1.1.0</summary><div class="noteBox"><b>필수 · Apps Script 왼쪽 서비스 + → Google Sheets API → 추가 (Sheets v4)</b><br>기존 사용자 · 연결된 시트에서 확장 프로그램 → Apps Script를 열고 아래 코드로 교체한 뒤 저장하세요. 배포 → 배포 관리 → 수정 → 새 버전 → 배포를 선택하고 같은 주소로 다시 연결하세요. 모든 기기에서 새 앱을 사용하세요.</div><ol>' +
     "<li>구글 시트를 새로 만들어요 (아무 이름).</li>" +
     "<li>메뉴 <b>확장 프로그램 → Apps Script</b> 열기.</li>" +
-    "<li>기존 코드를 지우고 아래 코드를 전부 붙여넣고 저장.</li>" +
+    "<li>서비스 + → Google Sheets API를 추가하고 기존 코드를 아래 코드로 교체한 뒤 저장.</li>" +
     "<li><b>배포 → 새 배포 → 유형: 웹 앱</b> 선택.</li>" +
     "<li>실행 계정: <b>나</b> / 액세스 권한: <b>모든 사용자</b> → 배포.</li>" +
     "<li>권한 요청이 뜨면 허용 (본인 계정이라 안전해요).</li>" +
@@ -1468,9 +2249,7 @@ $("sheetBtn").addEventListener("click", function () {
     $("shareCopy").textContent = "복사됨 ✓";
   });
   $("surlSave").addEventListener("click", function () {
-    state.sheetUrl = $("surl").value.trim();
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
-    refreshSyncPill();
+    if (!connect($("surl").value.trim())) { $("surlMsg").textContent = "주소 또는 저장 공간을 확인해 주세요"; return; }
     refreshShareBox();
     $("surlMsg").textContent = "저장됨";
     if (state.sheetUrl) initialSync();
@@ -1479,9 +2258,9 @@ $("sheetBtn").addEventListener("click", function () {
     var u = $("surl").value.trim();
     if (!u) return;
     $("surlMsg").textContent = "테스트 중…";
-    fetch(u + "?t=" + Date.now(), { redirect: "follow" })
-      .then(function (r) { return r.text(); })
-      .then(function () { $("surlMsg").textContent = "✓ 연결 성공"; $("surlMsg").style.color = "#2f8d68"; })
+    fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { redirect: "follow" })
+      .then(function (r) { if (!r.ok) throw Error(); return r.json(); })
+      .then(function (data) { if (data.protocol !== 2 || !data.revision) { $("surlMsg").textContent = "Apps Script 업데이트 필요"; return; } $("surlMsg").textContent = "✓ 연결 성공"; $("surlMsg").style.color = "#2f8d68"; })
       .catch(function () { $("surlMsg").textContent = "✕ 연결 실패"; $("surlMsg").style.color = "#c04a66"; });
   });
 });
