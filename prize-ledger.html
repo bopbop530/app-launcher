@@ -6,6 +6,11 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.4.1 상품 기록을 처음에는 접어 두고 마지막 펼침 상태를 브라우저에 저장.
+    시청자 필터는 닉네임 검색, 카테고리, 인원수, 보유 기간 통계 순으로 배치.
+  v1.4.0 보유 기간 통계에서 방송자 휴가를 등록·수정·삭제. 획득 다음 날부터 오늘까지
+    휴가에 해당하는 날짜를 한 번씩 제외하고 상세 내역에 실제 보유 일수를 표시.
+    휴가 기간은 장부 백업과 시트에 함께 저장. 사용 전 모든 기기에서 HTML 업데이트 필요.
   v1.3.1 상품 기록과 시청자 필터 영역 구분, 1개 차감 표시, 적용한 조건 요약 및 전체 해제.
     카드와 대화상자 키보드 조작 개선, 모바일 버튼과 간격 확대.
   v1.3.0 전체 카테고리 교집합 필터와 보유 기간별 수량 및 상세 내역.
@@ -132,8 +137,25 @@
     border-radius: 22px;
     border: 1px solid var(--line);
     box-shadow: 0 14px 34px rgba(214,150,180,.18), inset 0 2px 0 rgba(255,255,255,.9);
-    padding: 16px 18px;
+    padding: 0 18px;
   }
+  #recordToggle {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px;
+    border: none; background: transparent; color: var(--ink);
+    font-size: 17px; font-weight: 900; letter-spacing: -.03em;
+  }
+  #recordToggle:hover { color: var(--accent-deep); }
+  #recordToggle .toggleHint {
+    margin-left: auto; padding: 5px 11px; border-radius: 100px;
+    color: #894968; background: #fff2f8; font-size: 13px; font-weight: 700;
+  }
+  .toggleHint::after {
+    content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 10px;
+    border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
+  }
+  #recordToggle[aria-expanded="true"] .toggleHint::after { transform: rotate(225deg); margin-bottom: 0; }
+  #recordBody { padding: 0 0 18px; }
+  #recordBody > p { margin: 0 0 10px; color: var(--ink-soft); font-size: 13px; }
   .ctrlRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #viewerInput {
     flex: 1; min-width: 160px;
@@ -201,14 +223,12 @@
 
   /* ---------- summary strip ---------- */
   #summary {
-    width: 100%; max-width: 1080px;
-    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
-    margin: 14px 2px 10px; font-size: 13px;
+    min-width: 0; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
   }
-  #summary .lbl { color: var(--ink-soft); font-weight: 700; font-size: 12.5px; }
-  .sumChip[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:1px; }
+  #summary:empty { display: none; }
+  .sumChip[aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: 1px; }
   .sumChip[aria-pressed="true"]::before { content:"✓ "; }
-  .sumChip { border:0; cursor:pointer; border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .sumChip { max-width: 100%; border: 0; border-radius: 999px; padding: 7px 9px; font-weight: 800; font-size: 13px; }
 
   /* ---------- sync banner ---------- */
   #pullBanner {
@@ -223,11 +243,15 @@
 
   /* ---------- cards ---------- */
   #ledgerMain { width: 100%; max-width: 1080px; }
-  .searchRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .searchRow { position: relative; min-width: 0; }
   #viewerSearch {
-    min-width: 140px; width: 280px; max-width: 100%; flex: 0 1 280px;
+    width: 100%; min-height: 40px;
     background: #fff; border: 2px solid var(--line); border-radius: 14px;
-    padding: 9px 13px; font-size: 16px; font-weight: 600;
+    padding: 7px 44px 7px 11px; font-size: 16px; font-weight: 600;
+  }
+  #clearSearch {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 44px; border: none;
+    border-radius: 14px; background: transparent; color: var(--ink-soft); font-size: 20px;
   }
   #viewerSearch:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   #searchCount { font-size: 13px; color: var(--ink-soft); font-weight: 700; }
@@ -378,6 +402,13 @@
   .snapshot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
   .snapshot small { display:block; color:var(--ink-soft); margin-top:3px; }
   .snapshot button { flex-shrink:0; }
+  .vacationDates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 10px; margin-top: 16px; }
+  .vacationDates label { font-size: 13px; font-weight: 700; }
+  .vacationDates input { width: 100%; display: block; padding: 8px; margin-top: 4px; border: 2px solid var(--line); border-radius: 12px; }
+  .vacationRow { flex-wrap: wrap; }
+  .vacationRow span { margin-right: auto; }
+  #vacationError { color: var(--danger-deep); font-size: 13px; margin-top: 8px; }
+  .ageTable td { white-space: nowrap; }
   .modal h2 { font-family: "Jua", sans-serif; font-weight: 400; font-size: 21px; margin-bottom: 12px; }
   .modal .mrow { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
   .mbtn { border: none; border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 800; }
@@ -418,26 +449,19 @@
   #verTag { font-size: 11px; color: var(--ink-soft); margin-top: 26px; }  /* was #cbb3c0, 1.7:1 */
 
   #appSurface { display: contents; }
-  .tools, .sectionTitle, .filterStatus, .cardHeading { display: flex; gap: 10px; align-items: center; }
-  .tools, .sectionTitle, .filterStatus { flex-wrap: wrap; }
-  .sectionTitle { justify-content: space-between; margin-bottom: 12px; }
-  .sectionTitle h2 { font-size: 18px; font-weight: 900; letter-spacing: -.03em; }
-  .sectionTitle small, .rowLabel { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
-  .rowLabel { display: block; margin-top: 14px; }
+  .tools, .filterStatus, .cardHeading { display: flex; gap: 10px; align-items: center; }
+  .tools, .filterStatus { flex-wrap: wrap; }
+  .rowLabel { display: block; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
   #chipRow { margin-top: 8px; gap: 10px; }
   .chip.on { transform: none; box-shadow: 0 0 0 2px white, 0 0 0 4px var(--ink); }
-  .filterPanel { margin: 20px 0 14px; padding: 16px 18px; background: #faf8ff;
+  .filterPanel { margin: 12px 0 14px; padding: 12px 16px; background: #faf8ff;
     border-radius: 20px; border: 1px solid #e4daf1; }
-  .filterPanel h2, #ageOpen { color: #674b83; }
-  .filterPanel .rowLabel { margin-top: 0; }
-  #summary { margin: 10px 0 14px; gap: 10px; }
-  #summary:empty { margin: 0; }
-  .sumChip { padding: 8px 13px; }
-  .sumChip[aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: 1px; }
+  .filterBar { display: flex; gap: 13px; align-items: center; }
+  .searchRow { flex: 0 0 155px; }
+  .filterActions { display: flex; align-items: center; gap: 12px; margin-left: auto; flex: none; }
+  #ageOpen { color: #674b83; padding: 8px 12px; }
   .sumChip[aria-pressed="true"]:focus-visible { box-shadow: 0 0 0 6px white, 0 0 0 9px #442847; }
   #ageOpen, #resetFilters { background: white; border-color: #d9c7e9; }
-  .searchRow { margin: 0; gap: 10px; }
-  #searchCount { margin-left: auto; }
   .filterStatus { justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e4daf1; }
   .filterStatus[hidden] { display: none; }
   #activeFilters { color: #674b83; font-size: 13px; font-weight: 700; flex: 1; min-width: 140px; }
@@ -453,6 +477,11 @@
   .modal button { flex-shrink: 0; }
   .modal input, .modal select { min-width: 0; }
   #toast:not(.show) { visibility: hidden; }
+  @media (max-width: 850px) {
+    .filterBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    #summary, .filterActions { grid-column: 1 / -1; }
+    .filterActions { margin-left: 0; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  }
   @media (max-width: 768px), (pointer: coarse) {
     button, .pmBtn, .icoBtn, .vhead, #dateBtn, input:not([type=checkbox]), select, details.guide summary {
       min-width: 44px; min-height: 44px;
@@ -471,11 +500,11 @@
     .topbar h1 { font-size: 24px; }
     .tools { width: 100%; display: grid; grid-template-columns: 1.45fr 1.15fr 1fr; gap: 8px; }
     .toolbtn { padding: 7px 3px; font-size: 12px; }
-    .panel, .filterPanel { padding: 14px; border-radius: 18px; }
+    .panel { padding: 0 14px; border-radius: 18px; }
+    .filterPanel { padding: 12px; border-radius: 18px; }
     .ctrlRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
     #viewerInput { width: 100%; min-width: 0; }
     .actBtn { padding: 10px 12px; }
-    #viewerSearch { flex: 1 1 140px; }
     #cardWall { grid-template-columns: minmax(0, 1fr); }
     .overlay { padding: 10px; }
     .modal { padding: 16px; overflow-wrap: anywhere; }
@@ -539,7 +568,11 @@
 </div>
 
 <div class="panel" id="editPanel">
-  <div class="sectionTitle"><h2>상품 기록</h2><small>한 번에 1개씩 · 날짜 없는 항목부터 차감</small></div>
+  <h2><button type="button" id="recordToggle" aria-expanded="false" aria-controls="recordBody">
+    상품 기록 <span class="toggleHint" id="recordHint" aria-hidden="true">펼치기</span>
+  </button></h2>
+  <div id="recordBody" hidden>
+  <p>한 번에 1개씩 · 날짜 없는 항목부터 차감</p>
   <div class="ctrlRow">
     <input id="viewerInput" placeholder="시청자 닉네임" aria-label="시청자 닉네임" autocomplete="off" spellcheck="false">
     <span id="dateBtn" title="추가할 날짜 (기본: 오늘)">📅 <span id="dateLbl">오늘</span><input type="date" id="datePick" aria-label="추가할 날짜"></span>
@@ -550,19 +583,23 @@
   <div id="suggestRow"></div>
   <span id="editLabel" class="rowLabel">기록할 카테고리 · 하나 선택</span>
   <div id="chipRow" role="group" aria-labelledby="editLabel"></div>
+  </div>
 </div>
 
 <main id="ledgerMain">
 <section class="filterPanel" aria-labelledby="filterTitle">
-<div class="sectionTitle"><h2 id="filterTitle">시청자 필터</h2>
-<button class="sugPill" id="ageOpen">보유 기간 통계</button></div>
-<span id="filterLabel" class="rowLabel">카테고리별 전체 수량 · 선택한 상품을 모두 보유한 시청자만 표시</span>
-<div id="summary" role="group" aria-labelledby="filterLabel"></div>
-
-<div class="searchRow" role="search">
-  <input type="text" id="viewerSearch" placeholder="시청자 닉네임 검색" aria-label="시청자 닉네임 검색" aria-controls="cardWall" autocomplete="off" spellcheck="false">
-  <button id="clearSearch" class="sugPill" hidden>검색 지우기</button>
-  <span id="searchCount" role="status"></span>
+<div class="filterBar">
+  <h2 class="sr-only" id="filterTitle">시청자 필터</h2>
+  <div class="searchRow" role="search">
+    <input type="text" id="viewerSearch" placeholder="닉네임 검색" aria-label="시청자 닉네임 검색" aria-controls="cardWall" autocomplete="off" spellcheck="false">
+    <button id="clearSearch" aria-label="검색 지우기" title="검색 지우기" hidden>×</button>
+  </div>
+  <span id="filterLabel" class="sr-only">카테고리별 전체 수량 · 선택한 상품을 모두 보유한 시청자만 표시</span>
+  <div id="summary" role="group" aria-labelledby="filterLabel" title="선택한 상품을 모두 보유한 시청자만 표시"></div>
+  <div class="filterActions">
+    <span id="searchCount" role="status"></span>
+    <button class="sugPill" id="ageOpen">보유 기간 통계</button>
+  </div>
 </div>
 <div class="filterStatus" id="filterStatus" hidden>
   <span id="activeFilters"></span>
@@ -574,7 +611,7 @@
 <div id="emptyState">
   <div class="big">🎀</div>
   아직 기록이 없어요.<br>
-  위에서 바로 추가하거나 <b>📋 시트 가져오기</b>로 기존 장부를 붙여넣으세요.
+  <b>상품 기록</b>을 펼쳐 추가하거나 <b>📋 시트 가져오기</b>로 기존 장부를 붙여넣으세요.
 </div>
 
 <div id="logSec">
@@ -592,7 +629,7 @@
 
 <script>
 "use strict";
-var VERSION = "1.3.1";
+var VERSION = "1.4.1";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -630,6 +667,7 @@ function defaultState() {
     categories: names.map(function (n, i) { return { id: "c" + (i + 1), name: n, pal: i }; }),
     nextCatId: 8,
     viewers: {},
+    vacations: [],
     log: [],
     sheetUrl: ""
   };
@@ -650,6 +688,13 @@ function validDate(d) {
     dt.getUTCMonth() === parts[1] - 1 && dt.getUTCDate() === parts[2];
 }
 function countOK(n) { return Number.isSafeInteger(n) && n >= 0; }
+function validVacation(range) {
+  return !!range && typeof range.start === "string" && typeof range.end === "string" &&
+    validDate(range.start) && validDate(range.end) && calendarDay(range.start) <= calendarDay(range.end);
+}
+function hasLedgerData(s) {
+  return !!(s.updatedAt || Object.keys(s.viewers).length || (s.vacations && s.vacations.length));
+}
 function validLedger(s) {
   function record(o) { return o && typeof o === "object" && !Array.isArray(o); }
   function idOK(id) { return typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id); }
@@ -657,6 +702,7 @@ function validLedger(s) {
   if (!record(s) || Object.hasOwn(s, "__proto__") || (s.v !== undefined && s.v !== 1) ||
       (s.updatedAt !== undefined && !countOK(s.updatedAt)) ||
       (s.sheetUrl !== undefined && typeof s.sheetUrl !== "string") ||
+      (s.vacations !== undefined && (!Array.isArray(s.vacations) || !s.vacations.every(validVacation))) ||
       !countOK(s.nextCatId) || s.nextCatId < 1 || !Array.isArray(s.categories) || !record(s.viewers)) return false;
   var ids = new Set(), names = new Set(), logIds = new Set(), total = 0;
   for (var c of s.categories) {
@@ -707,7 +753,7 @@ function validLedger(s) {
 }
 function backupCopy(s) {
   return {v:1, updatedAt:s.updatedAt, categories:s.categories, nextCatId:s.nextCatId,
-    viewers:s.viewers, log:s.log || []};
+    viewers:s.viewers, vacations:s.vacations || [], log:s.log || []};
 }
 function backupKeys() {
   var cutoff = new Date();
@@ -727,7 +773,7 @@ function backupKeys() {
 function snapshot(s, kind) {
   try {
     var key = backupPrefix + (kind || todayStr());
-    if (!kind && (!s.updatedAt && !Object.keys(s.viewers).length || localStorage.getItem(key))) return true;
+    if (!kind && (!hasLedgerData(s) || localStorage.getItem(key))) return true;
     backupKeys();
     localStorage.setItem(key, JSON.stringify({time:Date.now(),data:backupCopy(s)}));
     return true;
@@ -819,18 +865,21 @@ function storeLocal(next, recovering) {
     return false;
   }
 }
-function persist() {
+function persist(next) {
+  next = next || state;
   if (lastRaw && !storageBlocked) snapshot(JSON.parse(lastRaw));
-  state.updatedAt = Date.now();
-  if (!storeLocal(state)) return;
+  next.updatedAt = Date.now();
+  if (!storeLocal(next)) return false;
+  state = next;
   snapshot(state);
   scheduleSync();
+  return true;
 }
 function replaceLedger(data, remote) {
   if (!validLedger(data)) return false;
   // Never overwrite an existing recovery copy before the primary write succeeds.
   var staged = null, oldCopies = [];
-  if (!storageBlocked && (state.updatedAt || viewerNames().length)) {
+  if (!storageBlocked && hasLedgerData(state)) {
     try {
       oldCopies = Object.keys(localStorage).filter(function(k) {
         return k === backupPrefix+"restore" || k.startsWith(backupPrefix+"restore.");
@@ -1305,15 +1354,36 @@ function calendarDay(date) {
   result.setUTCFullYear(parts[0],parts[1]-1,parts[2]);
   return result.getTime()/86400000;
 }
+// Merge for calculation only. Entries remain independently editable and removable.
+function vacationIntervals(vacations, today) {
+  var merged = [];
+  vacations.map(function(r) {
+    return {start:calendarDay(r.start), end:Math.min(today,calendarDay(r.end))};
+  }).sort(function(a,b) { return a.start-b.start; }).forEach(function(r) {
+    if (r.start > today) return;
+    var last = merged[merged.length-1];
+    if (!last || last.end < r.start) merged.push(r);
+    else last.end = Math.max(last.end, r.end);
+  });
+  return merged;
+}
 function agingRows() {
   var today = calendarDay(todayStr());
+  var intervals = vacationIntervals(state.vacations || [], today);
   var groups = ageLabels.map(function() { return []; });
   viewerNames().forEach(function(name) {
     state.categories.forEach(function(cat) {
       (state.viewers[name][cat.id] || []).forEach(function(row) {
-        var days = row.d && today-calendarDay(row.d);
+        var acquired = row.d && calendarDay(row.d);
+        var days = row.d && today-acquired, excluded = 0;
+        if (days > 0) {
+          intervals.forEach(function(period) {
+            if (period.end > acquired) excluded += period.end - Math.max(acquired, period.start-1);
+          });
+          days -= excluded;
+        }
         var index = !row.d ? 4 : days < 0 ? 5 : days < 7 ? 0 : days < 30 ? 1 : days < 90 ? 2 : 3;
-        groups[index].push({name:name,category:cat.name,date:row.d,qty:row.q});
+        groups[index].push({name:name,category:cat.name,date:row.d,qty:row.q,days:days,excluded:excluded});
       });
     });
   });
@@ -1322,19 +1392,24 @@ function agingRows() {
 function openAging(index) {
   var groups = agingRows();
   var html = '<h2>전체 장부 · 보유 기간</h2>';
+  html += '<div class="hint">획득 다음 날부터 오늘까지 계산해요. 방송자 휴가가 겹치면 같은 날은 한 번만 빼요.</div>';
   if (index === undefined) {
+    html += '<div class="snapshot"><span>방송자 휴가 · '+state.vacations.length+'건</span>' +
+      '<button id="vacationOpen" class="mbtn gho">휴가 관리</button></div>';
     html += groups.map(function(rows,i) {
       var total = rows.reduce(function(sum,r) { return sum+r.qty; },0);
       return '<div class="snapshot"><span>'+ageLabels[i]+'</span><button class="mbtn gho" data-age="'+i+'" aria-label="'+ageLabels[i]+' 상세 '+total+'개" '+(total?'':'disabled')+'>'+total+'개 ›</button></div>';
     }).join("");
   } else {
-    html += '<h3>'+ageLabels[index]+'</h3><div class="prevWrap"><table class="prevTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>날짜</th><th>수량</th></tr></thead><tbody>'+
+    html += '<h3>'+ageLabels[index]+'</h3><div class="prevWrap"><table class="prevTable ageTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>획득일</th><th>수량</th><th>보유 기간</th><th>제외한 휴가</th></tr></thead><tbody>'+
       groups[index].sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(r){
-        return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.date||"날짜 없음")+'</td><td>'+r.qty+'</td></tr>';
+        return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.date||"날짜 없음")+'</td><td>'+r.qty+'</td>'+
+          (index < 4 ? '<td>'+r.days+'일</td><td>'+r.excluded+'일</td>' : '<td>—</td><td>—</td>')+'</tr>';
       }).join("")+'</tbody></table></div>';
   }
   openModal(html+'<div class="mrow">'+(index===undefined?'':'<button class="mbtn gho" id="ageBack">전체 보기</button>')+'<button class="mbtn pri" id="ageClose">닫기</button></div>');
   $("ageClose").onclick = closeModal;
+  if ($("vacationOpen")) $("vacationOpen").onclick = function() { openVacations(); };
   if ($("ageBack")) $("ageBack").onclick = function(){
     openAging();
     $("modalBox").querySelector('[data-age="'+index+'"]').focus();
@@ -1342,6 +1417,68 @@ function openAging(index) {
   $("modalBox").querySelectorAll("[data-age]").forEach(function(b){ b.onclick=function(){openAging(Number(b.dataset.age));}; });
 }
 $("ageOpen").onclick = function(){openAging();};
+
+function openVacations(editIndex) {
+  var entries = state.vacations, editing = entries[editIndex];
+  var list = entries.map(function(r, i) {
+    var label = r.start === r.end ? r.start : r.start+" ~ "+r.end;
+    return '<div class="snapshot vacationRow"><span>'+label+'</span>'+
+      '<button class="mbtn gho" data-vacation-edit="'+i+'" aria-label="'+label+' 수정">수정</button>'+
+      '<button class="mbtn dng" data-vacation-delete="'+i+'" aria-label="'+label+' 삭제">삭제</button></div>';
+  }).join("");
+  openModal('<h2>방송자 휴가 관리</h2>'+
+    '<div class="noteBox">시작일과 종료일을 모두 포함해요. 하루만 쉬면 같은 날짜를 선택하세요. 겹치는 날짜는 한 번만 제외하며, 예정된 휴가는 해당 날짜부터 반영해요.</div>'+
+    '<div class="hint">모든 시청자에게 적용돼요. 시트 연동 시 모든 기기를 v1.4.0 이상으로 업데이트한 뒤 저장하세요.</div>'+
+    '<div class="vacationDates"><label>시작일<input type="date" id="vacationStart" value="'+(editing ? editing.start : "")+'"></label>'+
+    '<label>종료일<input type="date" id="vacationEnd" value="'+(editing ? editing.end : "")+'"></label></div>'+
+    '<div id="vacationError" role="alert"></div><div class="mrow">'+
+    (editing ? '<button class="mbtn gho" id="vacationCancel">수정 취소</button>' : "")+
+    '<button class="mbtn pri" id="vacationSave">'+(editing ? "수정 저장" : "휴가 추가")+'</button></div>'+
+    (list || '<div class="hint">등록된 휴가가 없어요.</div>')+
+    '<div class="mrow"><button class="mbtn gho" id="vacationBack">보유 기간 통계</button>'+
+    '<button class="mbtn pri" id="vacationClose">닫기</button></div>');
+  function commit(next) {
+    next.sort(function(a,b) { return calendarDay(b.start)-calendarDay(a.start); });
+    if (!persist(Object.assign({}, state, {vacations:next}))) {
+      if (!$("vacationError")) openVacations();
+      $("vacationError").textContent = "저장하지 못했어요. 저장 공간과 다른 탭의 변경 사항을 확인해 주세요.";
+      return;
+    }
+    openVacations();
+    toast("휴가 기간을 저장했어요", false);
+  }
+  $("vacationSave").onclick = function() {
+    var range = {start:$("vacationStart").value, end:$("vacationEnd").value};
+    if (!validVacation(range)) {
+      $("vacationError").textContent = "두 날짜를 모두 입력하고 종료일을 시작일과 같거나 늦게 지정하세요.";
+      return;
+    }
+    if (entries.some(function(r,i) { return i !== editIndex && r.start === range.start && r.end === range.end; })) {
+      $("vacationError").textContent = "같은 휴가 기간이 이미 있어요.";
+      return;
+    }
+    var next = entries.slice();
+    next[editing ? editIndex : next.length] = range;
+    commit(next);
+  };
+  if (editing) {
+    $("vacationCancel").onclick = function() { openVacations(); };
+    $("vacationStart").focus();
+  }
+  $("modalBox").querySelectorAll("[data-vacation-edit]").forEach(function(b) {
+    b.onclick = function() { openVacations(Number(b.dataset.vacationEdit)); };
+  });
+  $("modalBox").querySelectorAll("[data-vacation-delete]").forEach(function(b) {
+    b.onclick = function() {
+      var index = Number(b.dataset.vacationDelete), r = entries[index];
+      confirmModal("휴가를 삭제할까요?", r.start+" ~ "+r.end+" 휴가를 삭제하면 보유 기간을 다시 계산해요.", "삭제", function() {
+        commit(entries.filter(function(_,i) { return i !== index; }));
+      }, true, function() { openVacations(editIndex); });
+    };
+  });
+  $("vacationBack").onclick = function() { openAging(); $("vacationOpen").focus(); };
+  $("vacationClose").onclick = closeModal;
+}
 
 // Hide existing nodes so filtering never discards an unfinished row edit.
 function filterCards() {
@@ -1676,13 +1813,13 @@ function openViewerMenu(v) {
     }, true);
   });
 }
-function confirmModal(title, body, okLabel, cb, danger) {
+function confirmModal(title, body, okLabel, cb, danger, cancel) {
   openModal(
     "<h2>" + esc(title) + "</h2><div style='font-size:14.5px;line-height:1.7;'>" + body + "</div>" +
     '<div class="mrow"><button class="mbtn gho" id="cmNo">취소</button>' +
     '<button class="mbtn ' + (danger ? "dng" : "pri") + '" id="cmYes">' + esc(okLabel) + "</button></div>"
   );
-  $("cmNo").addEventListener("click", closeModal);
+  $("cmNo").addEventListener("click", cancel || closeModal);
   $("cmYes").addEventListener("click", cb);
 }
 
@@ -2051,7 +2188,7 @@ function scheduleSync() {
   syncTimer = setTimeout(initialSync, 900);
 }
 function sharedData(s) {
-  return {categories:s.categories, nextCatId:s.nextCatId, viewers:s.viewers};
+  return {categories:s.categories, nextCatId:s.nextCatId, viewers:s.viewers, vacations:s.vacations || []};
 }
 function applyRemote(remote) {
   var data = Object.assign({categories:state.categories,nextCatId:state.nextCatId}, remote.state, {updatedAt:remote.updatedAt});
@@ -2082,7 +2219,7 @@ function summary(s) {
   Object.values(s.viewers).forEach(function(cats) {
     Object.values(cats).forEach(function(rows) { rows.forEach(function(row) { total += row.q; }); });
   });
-  return Object.keys(s.viewers).length+"명 · "+total+"개 · "+(s.updatedAt ? new Date(s.updatedAt).toLocaleString("ko-KR") : "날짜 없음");
+  return Object.keys(s.viewers).length+"명 · "+total+"개 · 휴가 "+(s.vacations || []).length+"건 · "+(s.updatedAt ? new Date(s.updatedAt).toLocaleString("ko-KR") : "날짜 없음");
 }
 function showConflict(remote) {
   conflict = remote;
@@ -2130,7 +2267,7 @@ async function initialSync(approved, pulling) {
     if (epoch !== syncEpoch || storageBlocked) return;
     if (!remote || (remote.state && !validLedger(remote.state))) throw Error();
     if (remote.protocol !== 2 || !remote.revision) {
-      if (remote.state && !state.updatedAt && !viewerNames().length) applyRemote(remote);
+      if (remote.state && !hasLedgerData(state)) applyRemote(remote);
       upgradeNotice(); return;
     }
     if (!remote.state && remote.revision !== "empty") throw Error();
@@ -2144,7 +2281,7 @@ async function initialSync(approved, pulling) {
     var content = JSON.stringify(sharedData(state));
     if (remote.state && content === JSON.stringify(sharedData(remote.state))) {
       state.base = remote.revision;
-    } else if (!state.updatedAt && !viewerNames().length && approved === undefined) {
+    } else if (!hasLedgerData(state) && approved === undefined) {
       if (remote.state) { if (!applyRemote(remote)) throw Error(); return; }
       state.base = remote.revision;
     } else {
@@ -2185,7 +2322,7 @@ function readHashUrl() {
   var url = "";
   try { url = decodeURIComponent(m[1]); } catch (e) { url = m[1]; }
   if (url.indexOf("https://script.google.com/") === 0 && url !== state.sheetUrl) {
-    if (state.sheetUrl || state.updatedAt || viewerNames().length) {
+    if (state.sheetUrl || hasLedgerData(state)) {
       confirmModal("다른 시트에 연결할까요?", "공유 링크를 열었어요. 연결하면 이 장부가 새 시트에 업로드될 수 있어요. 신뢰하는 링크인지 확인하세요.", "연결", function() {
         if (connect(url)) { closeModal(); initialSync(); }
       },true);
@@ -2270,6 +2407,19 @@ $("addBtn").addEventListener("click", function () { topAction("add"); });
 $("delBtn").addEventListener("click", function () { topAction("del"); });
 
 /* ---------------- render all + init ---------------- */
+var recordOpenKey = LS_KEY + ".ui.recordOpen";
+function setRecordOpen(open) {
+  $("recordToggle").setAttribute("aria-expanded", String(open));
+  $("recordHint").textContent = open ? "접기" : "펼치기";
+  $("recordBody").hidden = !open;
+}
+$("recordToggle").addEventListener("click", function() {
+  setRecordOpen($("recordBody").hidden);
+  try { localStorage.setItem(recordOpenKey, String(!$("recordBody").hidden)); }
+  catch (err) { /* The panel still works when preference storage is unavailable. */ }
+});
+try { setRecordOpen(localStorage.getItem(recordOpenKey) === "true"); }
+catch (err) { setRecordOpen(false); }
 function renderAll(flashName) {
   renderSummary();
   renderCards(flashName);
