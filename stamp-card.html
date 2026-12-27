@@ -768,6 +768,7 @@
   function filledCount() { return state.stamps.filter(Boolean).length; }
 
   function render() {
+    busy = false;
     stampsEl.innerHTML = "";
     for (var i = 0; i < TOTAL; i++) {
       var slot = document.createElement("div");
@@ -788,13 +789,7 @@
         var sc = slot.querySelector(".slot-circle");
         sc.setAttribute("aria-label", (i + 1) + "번 칸에 도장 찍기");
         sc.addEventListener("click", onSlotClick);
-        // a div needs Enter/Space wired up by hand
-        sc.addEventListener("keydown", function (ev) {
-          if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
-            ev.preventDefault();
-            onSlotClick.call(this, ev);
-          }
-        });
+        sc.addEventListener("keydown", onSlotKey);
       }
       stampsEl.appendChild(slot);
     }
@@ -869,15 +864,28 @@
   /* ---------------- stamping ---------------- */
   var busy = false;
 
+  function onSlotKey(ev) {
+    if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
+      ev.preventDefault();
+      onSlotClick(ev);
+    }
+  }
+
   function onSlotClick(e) {
     if (busy) return;
-    var slot = e.currentTarget.parentElement;
-    if (slot.querySelector(".slot-input")) return;
+    busy = true;
+    var circle = e.currentTarget;
+    var slot = circle.parentElement;
+    circle.removeEventListener("click", onSlotClick);
+    circle.removeEventListener("keydown", onSlotKey);
+    circle.removeAttribute("role");
+    circle.removeAttribute("tabindex");
+    circle.removeAttribute("aria-label");
     slot.classList.remove("empty");
     slot.classList.add("editing");
-    var circle = slot.querySelector(".slot-circle");
     circle.innerHTML = '<input class="slot-input" maxlength="12">';
     var input = circle.querySelector(".slot-input");
+    input.setAttribute("aria-label", "닉네임");
     input.focus();
 
     var settled = false;
@@ -888,6 +896,7 @@
     function commit() {
       if (settled) return;
       settle();
+      if (!slot.isConnected) return;
       var name = input.value.trim();
       if (name) commitStamp(slot, name);
       else render();
@@ -903,16 +912,21 @@
       if (ev.key === "Enter") commit();
       else if (ev.key === "Escape") { settle(); render(); }
     });
-    input.addEventListener("blur", function () {
-      setTimeout(commit, 60);
-    });
+    input.addEventListener("blur", commit);
   }
 
   function commitStamp(slot, name) {
-    busy = true;
     slot.classList.remove("editing");
     var idx = parseInt(slot.dataset.idx, 10);
     var circle = slot.querySelector(".slot-circle");
+    var color = colorFor(name);
+    state.stamps[idx] = { name: name };
+    save();
+
+    /* A reset or removal replaces the slots and invalidates their animation callbacks. */
+    function later(fn, delay) {
+      setTimeout(function () { if (slot.isConnected) fn(); }, delay);
+    }
 
     /* phase 1: quill ink writes itself */
     circle.classList.add("writing");
@@ -924,7 +938,7 @@
     sndScratch();
 
     /* phase 2: light sweeps over circle + name, bottom-left to top-right */
-    setTimeout(function () {
+    later(function () {
       circle.classList.remove("writing");
       circle.classList.add("glowing-circle");
       circle.querySelector(".glow-wrap").classList.add("glowing");
@@ -932,7 +946,7 @@
       /* gold sparks drift up along the sweep diagonal: bottom-left first */
       for (var i = 0; i < 10; i++) {
         (function (i) {
-          setTimeout(function () {
+          later(function () {
             var sp = document.createElement("span");
             sp.className = "spark";
             var p = i / 9; /* 0 = bottom-left, 1 = top-right */
@@ -947,10 +961,7 @@
     }, 950);
 
     /* phase 3: glowing name melts into the seal (crossfade) */
-    setTimeout(function () {
-      var color = colorFor(name);
-      state.stamps[idx] = { name: name };
-      save();
+    later(function () {
       sndChime();
       circle.classList.remove("glowing-circle");
       circle.classList.add("cooling");
@@ -962,7 +973,7 @@
       sealDiv.innerHTML = sealSVG(name, color);
       circle.appendChild(sealDiv);
       /* once the crossfade is over, clear the spent glow layers */
-      setTimeout(function () {
+      later(function () {
         if (gw) gw.remove();
         circle.classList.remove("cooling");
       }, 1700);
@@ -974,7 +985,7 @@
       slot.appendChild(rm);
       slot.classList.add("sealed");
       busy = false;
-      if (filledCount() >= TOTAL) setTimeout(function () { syncComplete(true); }, 2200);
+      if (filledCount() >= TOTAL) later(function () { syncComplete(true); }, 2200);
     }, 2100);
   }
 
@@ -1002,18 +1013,25 @@
       return counts[n] > 1 ? n + "*" + counts[n] : n;
     }).join("\n");
     function ok() { toast("명단이 복사되었어요"); }
+    function tryFallback() {
+      if (fallbackCopy(text)) ok();
+      else toast("명단을 복사하지 못했어요");
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(ok, function () { fallbackCopy(text); ok(); });
-    } else { fallbackCopy(text); ok(); }
+      try { navigator.clipboard.writeText(text).then(ok, tryFallback); }
+      catch (e) { tryFallback(); }
+    } else { tryFallback(); }
   }
   function fallbackCopy(text) {
     var ta = document.createElement("textarea");
     ta.value = text;
     ta.style.position = "fixed"; ta.style.opacity = "0";
     document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); } catch (e) {}
-    document.body.removeChild(ta);
+    try {
+      ta.select();
+      return document.execCommand("copy");
+    } catch (e) { return false; }
+    finally { document.body.removeChild(ta); }
   }
 
   var toastEl = document.getElementById("toast");
