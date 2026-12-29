@@ -7,7 +7,7 @@
 
   VERSION CHANGELOG
   v1.4.1 상품 기록을 처음에는 접어 두고 마지막 펼침 상태를 브라우저에 저장.
-    시청자 필터는 닉네임 검색, 카테고리, 인원수, 보유 기간 통계 순으로 배치.
+    시청자 필터는 닉네임 검색, 카테고리, 보유 기간 통계 순으로 배치.
   v1.4.0 보유 기간 통계에서 방송자 휴가를 등록·수정·삭제. 획득 다음 날부터 오늘까지
     휴가에 해당하는 날짜를 한 번씩 제외하고 상세 내역에 실제 보유 일수를 표시.
     휴가 기간은 장부 백업과 시트에 함께 저장. 사용 전 모든 기기에서 HTML 업데이트 필요.
@@ -254,7 +254,6 @@
     border-radius: 14px; background: transparent; color: var(--ink-soft); font-size: 20px;
   }
   #viewerSearch:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #searchCount { font-size: 13px; color: var(--ink-soft); font-weight: 700; }
   #noResults { padding: 30px 12px; text-align: center; color: var(--ink-soft); font-size: 14px; }
   #cardWall {
     width: 100%; max-width: 1080px;
@@ -458,8 +457,7 @@
     border-radius: 20px; border: 1px solid #e4daf1; }
   .filterBar { display: flex; gap: 13px; align-items: center; }
   .searchRow { flex: 0 0 155px; }
-  .filterActions { display: flex; align-items: center; gap: 12px; margin-left: auto; flex: none; }
-  #ageOpen { color: #674b83; padding: 8px 12px; }
+  #ageOpen { color: #674b83; padding: 8px 12px; margin-left: auto; flex: none; }
   .sumChip[aria-pressed="true"]:focus-visible { box-shadow: 0 0 0 6px white, 0 0 0 9px #442847; }
   #ageOpen, #resetFilters { background: white; border-color: #d9c7e9; }
   .filterStatus { justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e4daf1; }
@@ -479,8 +477,6 @@
   #toast:not(.show) { visibility: hidden; }
   @media (max-width: 850px) {
     .filterBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    #summary, .filterActions { grid-column: 1 / -1; }
-    .filterActions { margin-left: 0; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   }
   @media (max-width: 768px), (pointer: coarse) {
     button, .pmBtn, .icoBtn, .vhead, #dateBtn, input:not([type=checkbox]), select, details.guide summary {
@@ -596,10 +592,7 @@
   </div>
   <span id="filterLabel" class="sr-only">카테고리별 전체 수량 · 선택한 상품을 모두 보유한 시청자만 표시</span>
   <div id="summary" role="group" aria-labelledby="filterLabel" title="선택한 상품을 모두 보유한 시청자만 표시"></div>
-  <div class="filterActions">
-    <span id="searchCount" role="status"></span>
-    <button class="sugPill" id="ageOpen">보유 기간 통계</button>
-  </div>
+  <button class="sugPill" id="ageOpen">보유 기간 통계</button>
 </div>
 <div class="filterStatus" id="filterStatus" hidden>
   <span id="activeFilters"></span>
@@ -1483,12 +1476,12 @@ function openVacations(editIndex) {
 // Hide existing nodes so filtering never discards an unfinished row edit.
 function filterCards() {
   var query = nameKey($("viewerSearch").value);
-  var cards = $("cardWall").children, count = 0;
+  var cards = $("cardWall").children, hasMatch = false;
   var selected = Array.from(categoryFilters);
   for (var card of cards) {
     card.hidden = !!query && !nameKey(card.dataset.card).includes(query) ||
       !selected.every(function(id) { return (state.viewers[card.dataset.card][id] || []).some(function(r) { return r.q > 0; }); });
-    if (!card.hidden) count++;
+    if (!card.hidden) hasMatch = true;
   }
   $("clearSearch").hidden = !$("viewerSearch").value;
   var conditions = [];
@@ -1496,8 +1489,7 @@ function filterCards() {
   if (selected.length) conditions.push("모두 보유 · " + selected.map(function(id) { return catById(id).name; }).join(" + "));
   $("activeFilters").textContent = conditions.length ? "적용 중 · " + conditions.join(" / ") : "";
   $("filterStatus").hidden = !conditions.length;
-  $("searchCount").textContent = (query || selected.length) ? "검색 결과 " + count + "명 / 전체 " + cards.length + "명" : "전체 " + cards.length + "명";
-  $("noResults").hidden = (!query && !selected.length) || count > 0;
+  $("noResults").hidden = !conditions.length || hasMatch;
   $("emptyState").style.display = cards.length || query ? "none" : "block";
 }
 function clearSearch() {
