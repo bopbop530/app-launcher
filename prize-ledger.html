@@ -6,6 +6,7 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.6.2 시청자 카드 제목에서 총수량을 빼고 넓은 상세 창에서는 상품을 두 열로 배치. 날짜와 기록 시각에 두 자리 연도를 항상 표시.
   v1.6.1 시청자 상세 창을 선택한 카드 위치에서 확대하고 배경을 어둡고 흐리게 표시. 화면 가장자리에서는 위치를 보정.
   v1.6.0 시청자 카드의 상품명과 수량을 정렬하고, 목록 위치를 유지하며 중앙에서 상세 창을 열고 닫도록 변경.
   v1.5.5 상품 기록과 카테고리 관리 창의 배경에 일반 대화상자와 같은 반투명 음영 적용.
@@ -243,19 +244,20 @@
   #viewerDetail header { display: flex; align-items: center; gap: 8px; padding: 16px;
     background: white; border-bottom: 1px solid var(--line); }
   #viewerDetail h2 { flex: 1; margin: 0; font-size: 23px; overflow-wrap: anywhere; }
-  #viewerDetail .viewerQty { margin-left: 8px; color: #855970; white-space: nowrap;
-    font: 700 14px "Noto Sans KR",sans-serif; }
+  #viewerDetail:has(.catBlock + .catBlock) { width: min(680px, calc(100% - 20px)); }
   #viewerDetail header button { border: none; background: #fff2f7; color: #79445e; border-radius: 50%;
     width: 44px; height: 44px; font-size: 21px; }
   #viewerDetail header button:hover { background: #fbe1ef; }
-  #viewerDetail .catGrid { grid-template-columns: minmax(0,1fr); margin: 0; padding: 14px; }
+  #viewerDetail .catGrid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(286px, 100%), 1fr));
+    align-items: start; gap: 10px; padding: 14px;
+  }
   #viewerDetail .catBlock { min-width: 0; }
   #viewerDetail #toast {
     top: 4px; width: max-content; padding: 5px 12px; font-size: 14px;
     gap: 8px; overflow-wrap: anywhere; pointer-events: none;
   }
   #viewerDetail #toast.show .undoBtn { pointer-events: auto; }
-  #viewerDetail .viewerQty { display: inline-block; max-width: 100%; white-space: normal; }
   #viewerDetail .rows { overflow-wrap: anywhere; }
   #viewerDetail .rows .q { width: 28%; }
   #viewerDetail .editRow input { max-width: 100%; }
@@ -388,7 +390,6 @@
   }
   #cardWall .vcard:not(.open):hover .vname { color: #951d53; }
   .vcard:not(.open):active { transform: translateY(-1px) scale(.99); }
-  .vcard.open { grid-column: 1 / -1; cursor: default; }
   .vcard.flash { animation: flashcard 1.2s ease; }
   @keyframes flashcard {
     0% { box-shadow: 0 0 0 4px rgba(233,139,179,.55), 0 6px 18px rgba(214,150,180,.13); }
@@ -396,14 +397,12 @@
   }
   .vhead { display: flex; align-items: center; gap: 8px; }
   .vname { font-size: 17px; font-weight: 900; }
-  .vtotal { font-size: 12px; color: var(--ink-soft); font-weight: 700; margin-left: auto; }
   .vmenuBtn { border: none; background: transparent; color: var(--ink-soft); font-size: 16px; padding: 2px 6px; border-radius: 8px; }
   .vmenuBtn:hover { background: #fdeff5; }
   #cardWall .vcard:not(.open) .vname {
     font-size: 22px; line-height: 1.3; letter-spacing: -.025em; color: #421631;
     border-left: 4px solid #d54b82; padding-left: 8px; min-width: 0;
   }
-  #cardWall .vcard:not(.open) .vtotal { font-weight: 500; padding: 4px 7px; }
   #cardWall .vcard { container-type: inline-size; }
   #cardWall .miniChips {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -427,15 +426,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 펼친 카드 안에서 카테고리 블록을 좁은 열로 배치 — 표가 화면 전체 폭으로
-     늘어나 시선이 멀리 이동하는 문제 방지. auto-fill이라 항목이 하나여도 한 열 폭 유지. */
-  .catGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
-    gap: 10px; margin-top: 12px; align-items: start;
-  }
-  .catGrid .catBlock { margin-top: 0; }
-  .catBlock { margin-top: 14px; background: #fffafd; border: 1px solid #f7e6ef; border-radius: 14px; padding: 10px 12px; }
+  .catBlock { background: #fffafd; border: 1px solid #f7e6ef; border-radius: 14px; padding: 10px 12px; }
   .catBlockHead { display: flex; align-items: center; gap: 8px; }
   .catTag { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 900; }
   .catBtns { margin-left: auto; display: flex; gap: 10px; }
@@ -480,7 +471,7 @@
   }
   .logItem { display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 13.5px; border-bottom: 1px dashed #f6e6ee; }
   .logItem:last-child { border-bottom: none; }
-  .logTime { color: #c1a7b3; font-size: 12px; font-weight: 700; min-width: 84px; }
+  .logTime { color: var(--ink-soft); font-size: 12px; font-weight: 700; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .logText { flex: 1; }
   .logText.reverted { text-decoration: line-through; color: #c1a7b3; }
   .logUndo { border: 1.5px solid #f6c9d4; background: #fff; color: var(--danger-deep); border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 800; }
@@ -653,9 +644,6 @@
   .vcard { padding: 12px 15px 16px; min-width: 0; }
   .vhead { flex: 1; min-width: 0; text-align: left; min-height: 38px; border: 0; background: none;
     color: var(--ink); border-radius: 8px; }
-  .vtotal { flex-shrink: 0; padding: 5px 9px; background: #fff2f8; color: #894968; border-radius: 10px; }
-  .vcard.open .cardHeading { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
-  .vcard.open .vtotal { background: #f1ebff; color: #694888; }
   .vmenuBtn, .rowEdit { color: #7b5268; background: #fff4fa; }
   .vname, .miniChip, .catTag, .logText, #activeFilters, button { overflow-wrap: anywhere; }
   .catBlockHead { flex-wrap: wrap; }
@@ -673,7 +661,6 @@
     .pmBtn, .icoBtn, .rowEdit, .vmenuBtn { flex-shrink: 0; }
     .editRow label, .nameWarning label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
     .editRow button, .editRow input { margin: 4px 4px 4px 0; }
-    .catGrid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
     #suggestRow { gap: 8px; }
     .rows td { padding: 5px 2px; overflow-wrap: anywhere; }
   }
@@ -861,7 +848,7 @@
 
 <script>
 "use strict";
-var VERSION = "1.6.1";
+var VERSION = "1.6.2";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -1252,12 +1239,12 @@ function todayStr() {
 function fmtDate(d) {
   if (!d) return "날짜 없음";
   var p = d.split("-");
-  if (p[0] === String(new Date().getFullYear())) return p[1] + "." + p[2];
-  return p[0].slice(2) + "." + p[1] + "." + p[2];
+  return p[0].slice(-2) + "." + p[1] + "." + p[2];
 }
 function fmtTime(ts) {
   var t = new Date(ts);
-  return String(t.getMonth() + 1).padStart(2, "0") + "." + String(t.getDate()).padStart(2, "0") + " " +
+  return String(t.getFullYear()).slice(-2).padStart(2, "0") + "." +
+         String(t.getMonth() + 1).padStart(2, "0") + "." + String(t.getDate()).padStart(2, "0") + " " +
          String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
 }
 function catById(id) {
@@ -1899,7 +1886,7 @@ function renderCards(flashName) {
     }).join("");
     return '<div class="vcard'+(flashName===v ? " flash" : "")+'" data-card="'+esc(v)+'">'+
       '<div class="cardHeading"><button class="vhead" aria-haspopup="dialog" aria-controls="viewerDetail">'+
-      '<span class="vname">'+esc(v)+'</span><span class="vtotal">총 '+viewerTotal(v)+'개</span></button></div>'+
+      '<span class="vname">'+esc(v)+'</span></button></div>'+
       '<div class="miniChips">'+chips+'</div></div>';
   }).join("");
   filterCards();
@@ -2005,7 +1992,7 @@ $("cardWall").addEventListener("click", function(ev) {
 function renderViewer() {
   var v = expanded;
   var box = $("viewerDetail"), scroll = box.scrollTop, active = document.activeElement;
-  $("viewerTitle").innerHTML = esc(v)+'<span class="viewerQty">총 '+viewerTotal(v)+'개</span>';
+  $("viewerTitle").textContent = v;
   $("viewerManage").dataset.vm = v;
   $("viewerManage").setAttribute("aria-label", v+" 시청자 관리");
   var inner = '<div class="catGrid">';
