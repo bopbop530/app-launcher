@@ -6,6 +6,17 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.5.2 상단 설정 메뉴에 시트 가져오기·시트 연동·백업 모음.
+  v1.5.1 메모장 옆 ＋ 버튼으로 상품 기록 창 열기. 기록 중에는 뒤의 장부를 완전히 가리고,
+    창을 닫거나 카테고리 관리로 이동해도 입력값을 유지.
+  v1.5.0 최근 기록에서 메모 입력 상세 내역을 열어 항목별 닉네임·카테고리·수량·날짜 수정 및 삭제.
+    저장을 누르면 변경 사항을 한 번에 반영. 이미 사용했거나 출처를 확인할 수 없는 수량은 보호.
+  v1.5.0-stage.3 메모장 입력. 인식한 줄은 즉시 장부에 저장하고 나머지는 한 창에서 확인.
+    입력 시점의 날짜와 묶음 기록을 보관하며 주석은 현재 탭에만 유지.
+  v1.5.0-stage.2 카테고리별 단축어 추천·수정, 메모장 자동 완성 및 줄별 상품·수량·오타 확인.
+    닉네임 뒤에서 단축어와 수량을 입력한 다음 스페이스나 엔터를 누르면 상품 이름으로 변환.
+  v1.5.0-stage.1 이동·크기 조절이 가능한 메모장 추가. // 뒤의 주석은 연한 색으로 표시.
+    메모 내용은 현재 탭에만 임시 보관하고 위치와 크기는 이 브라우저에 저장.
   v1.4.1 상품 기록을 처음에는 접어 두고 마지막 펼침 상태를 브라우저에 저장.
     시청자 필터는 닉네임 검색, 카테고리, 보유 기간 통계 순으로 배치.
   v1.4.0 보유 기간 통계에서 방송자 휴가를 등록·수정·삭제. 획득 다음 날부터 오늘까지
@@ -122,6 +133,89 @@
   }
   .toolbtn:hover { background: #fff6fa; }
   .toolbtn:active { transform: scale(.96); }
+  #noteToggle, #recordToggle, #settingsToggle { position: relative; width: 44px; height: 44px; padding: 6px; color: #864760; }
+  #noteToggle svg, #recordToggle svg, #settingsToggle svg { display: block; margin: auto; }
+  #recordToggle { background: #fff0f7; border-color: #e5afca; }
+  #recordToggle:hover { background: #fce0ef; }
+  #recordToggle:disabled { opacity: .45; cursor: default; }
+  #settings { position: relative; }
+  #settingsMenu {
+    position: absolute; z-index: 55; top: calc(100% + 8px); right: 0; width: min(188px, 90vw);
+    background: white; border: 1.5px solid var(--line); border-radius: 16px;
+    padding: 8px; box-shadow: 0 8px 26px #63334426;
+  }
+  #settingsMenu button {
+    display: flex; gap: 10px; width: 100%; align-items: center; text-align: left;
+    padding: 10px 12px; min-height: 44px; background: transparent; color: var(--ink);
+    border: 0; border-radius: 10px; font-size: 14px; font-weight: 700;
+  }
+  #settingsMenu button + button { margin-top: 4px; }
+  #settingsMenu button:enabled:hover, #settingsMenu button:focus-visible { background: #fff0f7; }
+  #settingsMenu button:disabled { opacity: .5; cursor: default; }
+  #settingsToggle[aria-expanded="true"], #noteToggle[aria-expanded="true"] { background: #fde7f2; border-color: var(--accent); }
+  #noteDraft { position: absolute; right: 3px; top: 3px; width: 10px; height: 10px;
+    background: #c74476; border: 1.5px solid #fff; border-radius: 50%; }
+  #notePanel {
+    position: fixed; z-index: 50; padding: 0 14px 24px; cursor: grab; touch-action: none;
+    background: #fffdf6; border: 1px solid #e5cfa4; border-radius: 17px;
+    box-shadow: 0 12px 34px #63334430, 0 2px 5px #63334412; user-select: none;
+  }
+  #notePanel:not([hidden]) { display: flex; flex-direction: column; }
+  #notePanel:focus-within { border-color: #d7ab63; }
+  #noteBar { display: flex; align-items: center; height: 40px; flex: none; }
+  #noteBar::before { content:""; width: 32px; height: 4px; border-radius: 4px; background: #deceb2;
+    position: absolute; left: calc(50% - 16px); }
+  #noteKeyboard { display: grid; place-items: center; width: 38px; height: 38px; margin-left: -10px;
+    color: #79664f; background: transparent; border: none; border-radius: 10px; }
+  #noteKeyboard:hover { background: #f7eedb; }
+  .noteAliasRow { display: grid; grid-template-columns: minmax(0,1fr) minmax(78px, 32%) auto;
+    align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .noteAliasRow .catTag { justify-self: start; overflow-wrap: anywhere; }
+  .noteAliasRow .mbtn { padding: 8px 11px; }
+  #aliasError { font-size: 13px; font-weight: 700; color: var(--danger-deep); margin-top: 8px; }
+  #noteClose, #noteResize { color: #79664f; border: none; background: none; border-radius: 10px; }
+  #noteClose { width: 38px; height: 38px; margin: 0 -10px 0 auto; font-size: 21px; }
+  #noteResize { position: absolute; bottom: 0; right: 0; width: 24px; height: 24px;
+    cursor: nwse-resize; display: grid; place-items: center; }
+  #noteClose:hover, #noteResize:hover { background: #f7eedb; }
+  #noteEditor { flex: 1; position: relative; min-height: 0; }
+  #noteText, #noteMirror {
+    position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; margin: 0;
+    border: 0; font: 500 16px/1.65 "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+    tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal;
+  }
+  #noteMirror { pointer-events: none; color: #463835; overflow: hidden; }
+  #noteText, #noteMirror { padding-left: 19px; }
+  .noteLine::before { position: absolute; left: 0; font-weight: 800; }
+  .noteLine.ok::before { content:"✓"; color:#327157; }
+  .noteLine.new::before { content:"+"; color:#3763a0; }
+  .noteLine.review::before { content:"?"; color:#955800; }
+  .noteLine.error::before { content:"!"; color:#ae3950; }
+  #notePanel.hasInput { padding-bottom: 52px; }
+  #noteSubmit { position: absolute; right: 45px; bottom: 5px; padding: 8px 14px; }
+  #notePanel.hasInput #notePreview { right: 112px; bottom: 17px; }
+  #notePanel.hasInput #noteError { right: 112px; bottom: 7px; line-height: 1.25; }
+  .noteFix { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+  .noteFix input[type=text] { display: block; margin-top: 6px; }
+  .noteOptions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .noteOptions:not(:empty) { margin-top: 8px; }
+  .noteOptions label { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; cursor: pointer; }
+  #noteFixError, .noteFix .hint.needsCheck { color: #973949; font-weight: 700; }
+  #noteFixError { margin-top: 10px; font-size: 13px; }
+  #notePreview { position:absolute; bottom:5px; left:14px; right:26px; font-size:12px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#685845; }
+  #notePreview.review, #notePreview.error { color:#973949; }
+  #noteError:not(:empty) + #notePreview { display:none; }
+  .noteComment { color: #827669; }
+  #noteText { background: transparent; color: transparent; caret-color: #463835; outline: none;
+    resize: none; overflow: auto; user-select: text; overscroll-behavior: contain; }
+  #noteText::selection { color: transparent; background: #ec91b957; }
+  #notePanel.moving, #notePanel.moving #noteText { cursor: grabbing; }
+  #noteError { position: absolute; bottom: 5px; left: 14px; font-size: 12px; color: #9c364b; }
+  @media (forced-colors: active) {
+    #noteMirror { display: none; }
+    #noteText { color: CanvasText; }
+  }
   #syncPill {
     font-size: 12px; font-weight: 700; border-radius: 999px; padding: 6px 12px;
     background: #f0eef2; color: #6b6272; border: 1.5px solid transparent;  /* 5.0:1 (was #948a99, 2.9:1) */
@@ -130,31 +224,13 @@
   #syncPill.wait{ background: #fbf0c9; color: #9a7d2e; }
   #syncPill.err { background: #fde3e9; color: var(--danger-deep); }
 
-  /* ---------- control card ---------- */
-  .panel {
-    width: 100%; max-width: 1080px;
-    background: var(--card);
-    border-radius: 22px;
-    border: 1px solid var(--line);
-    box-shadow: 0 14px 34px rgba(214,150,180,.18), inset 0 2px 0 rgba(255,255,255,.9);
-    padding: 0 18px;
-  }
-  #recordToggle {
-    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px;
-    border: none; background: transparent; color: var(--ink);
-    font-size: 17px; font-weight: 900; letter-spacing: -.03em;
-  }
-  #recordToggle:hover { color: var(--accent-deep); }
-  #recordToggle .toggleHint {
-    margin-left: auto; padding: 5px 11px; border-radius: 100px;
-    color: #894968; background: #fff2f8; font-size: 13px; font-weight: 700;
-  }
-  .toggleHint::after {
-    content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 10px;
-    border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
-  }
-  #recordToggle[aria-expanded="true"] .toggleHint::after { transform: rotate(225deg); margin-bottom: 0; }
-  #recordBody { padding: 0 0 18px; }
+  /* ---------- prize entry dialog ---------- */
+  #ovl.recordMode { background: #f8edf4; }
+  #ovl.recordMode .modal { max-width: 710px; }
+  #recordStorage { padding: 10px; margin-bottom: 12px; border-radius: 10px; background: #fff0f3;
+    color: #903348; font-size: 14px; font-weight: 700; position: sticky; top: 0; z-index: 1; }
+  #editPanel button { max-width: 100%; }
+  #dateBtn:focus-within { outline: 3px solid var(--accent-deep); outline-offset: 2px; }
   #recordBody > p { margin: 0 0 10px; color: var(--ink-soft); font-size: 13px; }
   .ctrlRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #viewerInput {
@@ -346,6 +422,37 @@
   .logText.reverted { text-decoration: line-through; color: #c1a7b3; }
   .logUndo { border: 1.5px solid #f6c9d4; background: #fff; color: var(--danger-deep); border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 800; }
   .logUndo:hover { background: #fdf0f3; }
+  .modal:has(#batchTable) { max-width: 780px; }
+  #batchTable { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  #batchTable th { color: var(--ink-soft); font-size: 13px; background: #fff6fa; }
+  #batchTable th, #batchTable td { text-align: left; padding: 8px 5px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #batchTable input, #batchTable select { width: 100%; min-height: 38px; padding: 6px; font-size: 14px;
+    border: 1px solid #dec3d2; border-radius: 10px; background: white; }
+  #batchTable .modified, #batchTable .modified :is(input,select) { background: #fff2cf; color: #744910; }
+  #batchTable .pendingDelete td:not(:last-child) { text-decoration: line-through; opacity: .55; }
+  #batchTable .pendingDelete :is(input,select) { text-decoration: line-through; }
+  #batchTable td:last-child { text-align: right; font-size: 12px; color: var(--ink-soft); }
+  #batchTable [data-trash] { border: 1px solid #f3c6d3; border-radius: 10px; background: #fff4f7;
+    color: var(--danger-deep); width: 44px; height: 44px; }
+  #batchTable [data-trash] svg { display: block; margin: auto; }
+  #batchError { color: #973949; font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+  @media (min-width: 701px) {
+    #batchTable { table-layout: fixed; }
+    #batchTable th:nth-child(3) { width: 14%; }
+    #batchTable th:nth-child(4) { width: 163px; }
+    #batchTable th:last-child { width: 78px; }
+  }
+  @media (max-width: 700px) {
+    #batchTable, #batchTable tbody { display: block; }
+    #batchTable thead { position: absolute; clip-path: inset(100%); width: 1px; }
+    #batchTable tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px;
+      border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-top: 10px; }
+    #batchTable td { border: 0; padding: 0; }
+    #batchTable td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px;
+      color: var(--ink-soft); font-size: 12px; }
+    #batchTable td:nth-child(4), #batchTable td:last-child { grid-column: 1/-1; }
+    #batchTable input, #batchTable select { min-height: 44px; }
+  }
 
   /* ---------- toast ---------- */
   /* 토스트는 화면 위쪽 — 입력창을 보던 시선 안에 바로 들어오도록.
@@ -449,7 +556,8 @@
 
   #appSurface { display: contents; }
   .tools, .filterStatus, .cardHeading { display: flex; gap: 10px; align-items: center; }
-  .tools, .filterStatus { flex-wrap: wrap; }
+  .tools { margin-left: auto; }
+  .filterStatus { flex-wrap: wrap; }
   .rowLabel { display: block; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
   #chipRow { margin-top: 8px; gap: 10px; }
   .chip.on { transform: none; box-shadow: 0 0 0 2px white, 0 0 0 4px var(--ink); }
@@ -494,9 +602,8 @@
     body { padding: 14px 12px 52px; }
     .topbar { gap: 10px; }
     .topbar h1 { font-size: 24px; }
-    .tools { width: 100%; display: grid; grid-template-columns: 1.45fr 1.15fr 1fr; gap: 8px; }
+    .tools { gap: 8px; }
     .toolbtn { padding: 7px 3px; font-size: 12px; }
-    .panel { padding: 0 14px; border-radius: 18px; }
     .filterPanel { padding: 12px; border-radius: 18px; }
     .ctrlRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
     #viewerInput { width: 100%; min-width: 0; }
@@ -512,6 +619,9 @@
     .snapshot { flex-wrap: wrap; }
   }
 
+  @media (max-width: 380px) {
+    .tools { gap: 6px; }
+  }
   /* ===== accessibility (WCAG 2.1 AA) ===== */
   .sr-only {
     position: absolute; width: 1px; height: 1px;
@@ -550,9 +660,28 @@
   <div class="spacer"></div>
   <span id="syncPill">시트 미연동</span>
   <div class="tools">
-  <button class="toolbtn" id="importBtn">📋 시트 가져오기</button>
-  <button class="toolbtn" id="sheetBtn">🔗 시트 연동</button>
-  <button class="toolbtn" id="jsonBtn">💾 백업</button>
+  <button class="toolbtn" id="noteToggle" type="button" title="메모장" aria-label="메모장" aria-expanded="false" aria-controls="notePanel">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 3h14a2 2 0 0 1 2 2v10l-6 6H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M15 21v-6h6M8 8h8M8 12h5"/>
+    </svg>
+    <span id="noteDraft" hidden></span>
+  </button>
+  <button class="toolbtn" id="recordToggle" type="button" title="상품 기록" aria-label="상품 기록" aria-haspopup="dialog" aria-controls="modalBox">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+  </button>
+  <div id="settings">
+    <button class="toolbtn" id="settingsToggle" type="button" title="설정" aria-label="설정" aria-expanded="false" aria-controls="settingsMenu" aria-haspopup="menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 2h4l.6 2.5 2 .9 2.3-1.2 2.8 3.5-1.8 2 .2 2.3 2 1.6-1.6 4.1-2.7-.4-1.9 1.5-.2 2.7H8.3l-.2-2.7-1.9-1.5-2.7.4-1.6-4.1 2-1.6.2-2.3-1.8-2 2.8-3.5 2.3 1.2 2-.9Z"/>
+        <circle cx="12" cy="12" r="3.6"/>
+      </svg>
+    </button>
+    <div id="settingsMenu" role="menu" aria-labelledby="settingsToggle" hidden>
+      <button id="importBtn" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog"><span aria-hidden="true">📋</span>시트 가져오기</button>
+      <button id="sheetBtn" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog"><span aria-hidden="true">🔗</span>시트 연동</button>
+      <button id="jsonBtn" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog"><span aria-hidden="true">💾</span>백업</button>
+    </div>
+  </div>
   </div>
 </div>
 
@@ -563,11 +692,8 @@
 
 </div>
 
-<div class="panel" id="editPanel">
-  <h2><button type="button" id="recordToggle" aria-expanded="false" aria-controls="recordBody">
-    상품 기록 <span class="toggleHint" id="recordHint" aria-hidden="true">펼치기</span>
-  </button></h2>
-  <div id="recordBody" hidden>
+<div id="editPanel" hidden>
+  <div id="recordBody">
   <p>한 번에 1개씩 · 날짜 없는 항목부터 차감</p>
   <div class="ctrlRow">
     <input id="viewerInput" placeholder="시청자 닉네임" aria-label="시청자 닉네임" autocomplete="off" spellcheck="false">
@@ -580,6 +706,7 @@
   <span id="editLabel" class="rowLabel">기록할 카테고리 · 하나 선택</span>
   <div id="chipRow" role="group" aria-labelledby="editLabel"></div>
   </div>
+  <div class="mrow"><button type="button" id="recordClose" class="mbtn gho">닫기</button></div>
 </div>
 
 <main id="ledgerMain">
@@ -604,7 +731,7 @@
 <div id="emptyState">
   <div class="big">🎀</div>
   아직 기록이 없어요.<br>
-  <b>상품 기록</b>을 펼쳐 추가하거나 <b>📋 시트 가져오기</b>로 기존 장부를 붙여넣으세요.
+  <b>＋ 상품 기록</b>으로 추가하거나 <b>설정 → 시트 가져오기</b>로 기존 장부를 붙여넣으세요.
 </div>
 
 <div id="logSec">
@@ -614,6 +741,28 @@
 </main>
 
 <div id="verTag"></div>
+<aside id="notePanel" aria-label="메모장" hidden>
+  <div id="noteBar" title="끌어서 이동">
+    <button id="noteKeyboard" type="button" title="카테고리 단축어" aria-label="카테고리 단축어" aria-haspopup="dialog">
+      <svg width="22" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <rect x="1.5" y="2" width="21" height="14" rx="3"/>
+        <path d="M5 6h.3M8.5 6h.3M12 6h.3M15.5 6h.3M19 6h.3M5 9h.3M8.5 9h.3M12 9h.3M15.5 9h.3M19 9h.3M8.5 12h7"/>
+      </svg>
+    </button>
+    <button id="noteClose" type="button" aria-label="메모장 닫기">×</button>
+  </div>
+  <div id="noteEditor">
+    <pre id="noteMirror" aria-hidden="true"></pre>
+    <textarea id="noteText" aria-label="메모 내용" aria-describedby="noteHelp" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+  <span class="sr-only" id="noteHelp">현재 탭에만 임시 저장돼요. 여백을 끌거나 글 위를 0.3초 누른 뒤 끌어 이동하세요. 빗금 두 개 뒤는 주석이에요.</span>
+  <span id="noteError" role="alert"></span>
+  <span id="notePreview" role="status"></span>
+  <button id="noteSubmit" type="button" class="mbtn pri" hidden>입력</button>
+  <button id="noteResize" type="button" aria-label="메모장 크기 조절" title="끌거나 방향키로 크기 조절">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 13 13 3M9 13l4-4"/></svg>
+  </button>
+</aside>
 </div>
 
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button class="undoBtn" id="toastUndo">되돌리기</button><span class="bar"><i id="toastBar"></i></span></div>
@@ -622,7 +771,7 @@
 
 <script>
 "use strict";
-var VERSION = "1.4.1";
+var VERSION = "1.5.2";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -652,12 +801,73 @@ var PALETTE = [
 /* ---------------- state ---------------- */
 var state = null;
 
+/* ---------------- category shortcuts ---------------- */
+function noteAliasKey(text) { return text.normalize("NFC").toLowerCase(); }
+function aliasReservedName(name) {
+  // A trailing number belongs to the quantity, so reserve the bare stem too.
+  return nameKey(name).replace(/[0-9]+개?$/, "");
+}
+function validNoteAlias(alias) {
+  return typeof alias === "string" && /^[ㄱ-ㅎ가-힣A-Za-z]{1,12}$/.test(alias);
+}
+function recommendNoteAlias(name, used) {
+  var initials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+  var raw = noteAliasKey(name).replace(/\s+/g, "");
+  var letters = Array.from(raw, function(ch) {
+    if (/[가-힣]/.test(ch)) return initials[Math.floor((ch.charCodeAt(0)-44032)/588)];
+    if (/[0-9]/.test(ch)) return "ㅇㅇㅇㅅㅅㅇㅇㅊㅍㄱ"[Number(ch)];
+    return /[ㄱ-ㅎa-z]/.test(ch) ? ch : "";
+  }).join("").slice(0,12);
+  var choices = [];
+  if (raw === "노래미션권") choices.push("ㄴㅁ");
+  if (raw === "노래연습") choices.push("ㄴㅇ");
+  choices.push(letters.slice(0,2));
+  for (var i = 2; i < letters.length; i++) choices.push(letters[0] + letters[i], letters.slice(0,i+1));
+  for (var candidate of choices) if (candidate && !used.has(candidate)) return candidate;
+  // Number-free fallback for emoji-only names and repeated initials.
+  for (var n = 1; ; n++) {
+    var suffix = "", k = n;
+    while (k) { k--; suffix = String.fromCharCode(97 + k%26) + suffix; k = Math.floor(k/26); }
+    var fallback = (letters.slice(0,2) || "x") + suffix;
+    if (!used.has(fallback)) return fallback;
+  }
+}
+function withNoteAliases(categories, viewers) {
+  if (categories.every(function(c) { return c.alias !== undefined; })) return categories;
+  var used = new Set(categories.map(function(c) { return aliasReservedName(c.name); }));
+  var result = categories.map(function(c) {
+    if (c.alias === undefined) return Object.assign({}, c);
+    used.add(noteAliasKey(c.alias));
+    return c;
+  });
+  // Resolve collisions using this ledger's quantities, then creation order.
+  var totals = new Map();
+  Object.values(viewers || {}).forEach(function(cats) {
+    Object.entries(cats).forEach(function(pair) {
+      var id = pair[0];
+      totals.set(id, pair[1].reduce(function(q,r) { return q+r.q; }, totals.get(id) || 0));
+    });
+  });
+  result.slice().sort(function(a,b) {
+    return (totals.get(b.id) || 0) - (totals.get(a.id) || 0) || Number(a.id.slice(1))-Number(b.id.slice(1));
+  }).forEach(function(c) {
+    if (c.alias !== undefined) return;
+    c.alias = recommendNoteAlias(c.name, used);
+    used.add(c.alias);
+  });
+  return result;
+}
+function getNoteCategories() { return state ? withNoteAliases(state.categories, state.viewers) : []; }
+function aliasNameConflict(name) {
+  var key = aliasReservedName(name);
+  return getNoteCategories().some(function(c) { return noteAliasKey(c.alias) === key; });
+}
 function defaultState() {
   var names = ["한방", "간방", "일방", "정방", "노래", "노래미션권", "1등"];
   return {
     v: 1,
     updatedAt: 0,
-    categories: names.map(function (n, i) { return { id: "c" + (i + 1), name: n, pal: i }; }),
+    categories: withNoteAliases(names.map(function (n, i) { return { id: "c" + (i + 1), name: n, pal: i }; })),
     nextCatId: 8,
     viewers: {},
     vacations: [],
@@ -669,6 +879,10 @@ var backupPrefix = LS_KEY + ".backup.", lastRaw = null, storageBlocked = false;
 function warnStorage(msg) {
   $("storageNote").textContent = msg;
   $("storageNote").hidden = !msg;
+  if ($("recordStorage")) {
+    $("recordStorage").textContent = msg;
+    $("recordStorage").hidden = !msg;
+  }
 }
 function validName(n) { return typeof n === "string" && !!n.trim() && !(n in Object.prototype); }
 function validDate(d) {
@@ -697,13 +911,18 @@ function validLedger(s) {
       (s.sheetUrl !== undefined && typeof s.sheetUrl !== "string") ||
       (s.vacations !== undefined && (!Array.isArray(s.vacations) || !s.vacations.every(validVacation))) ||
       !countOK(s.nextCatId) || s.nextCatId < 1 || !Array.isArray(s.categories) || !record(s.viewers)) return false;
-  var ids = new Set(), names = new Set(), logIds = new Set(), total = 0;
+  var ids = new Set(), names = new Set(), logIds = new Set(), total = 0, aliases = new Set();
   for (var c of s.categories) {
     if (!record(c) || !categoryId(c.id) || Number(c.id.slice(1)) >= s.nextCatId ||
         typeof c.name !== "string" || !c.name.trim() || ids.has(c.id) || names.has(c.name) ||
         !countOK(c.pal) || c.pal >= PALETTE.length) return false;
+    if (c.alias !== undefined) {
+      if (!validNoteAlias(c.alias) || aliases.has(noteAliasKey(c.alias))) return false;
+      aliases.add(noteAliasKey(c.alias));
+    }
     ids.add(c.id); names.add(c.name);
   }
+  for (var name of names) if (aliases.has(aliasReservedName(name))) return false;
   for (var [name, cats] of Object.entries(s.viewers)) {
     if (!validName(name) || !record(cats)) return false;
     for (var [cid, rows] of Object.entries(cats)) {
@@ -737,6 +956,31 @@ function validLedger(s) {
         countOK(e.oq) && e.oq > 0 && countOK(e.nq) &&
         (e.destTotal === undefined || (countOK(e.destTotal) && e.destTotal >= e.nq));
       case "import": return countOK(e.nV) && countOK(e.nI) && (e.skip === undefined || countOK(e.skip));
+      case "noteBatch": {
+        var indexes = new Set(), markers = new Set(), sum = 0;
+        return e.d !== null && validDate(e.d) && Array.isArray(e.lines) && e.lines.length > 0 &&
+          e.lines.every(function(line) {
+            if (!record(line) || !countOK(line.index) || indexes.has(line.index) || !validName(line.v) ||
+                typeof line.original !== "string" || typeof line.text !== "string" ||
+                !Array.isArray(line.items) || !line.items.length) return false;
+            indexes.add(line.index);
+            return line.items.every(function(item) {
+              if (!record(item) || !categoryId(item.id) || typeof item.cn !== "string" ||
+                  !countOK(item.qty) || !item.qty || !countOK(item.before) || !countOK(item.after) ||
+                  item.before + item.qty !== item.after || !idOK(item.marker) || markers.has(item.marker) ||
+                  (item.v !== undefined && !validName(item.v)) ||
+                  (item.d !== undefined && (!item.d || !validDate(item.d))) ||
+                  (item.deleted !== undefined && typeof item.deleted !== "boolean") ||
+                  (item.initial !== undefined && (!record(item.initial) || !validName(item.initial.v) ||
+                    !categoryId(item.initial.id) || !countOK(item.initial.qty) || !item.initial.qty ||
+                    !item.initial.d || !validDate(item.initial.d))) ||
+                  (item.previousId !== undefined && !idOK(item.previousId))) return false;
+              markers.add(item.marker);
+              if (!item.deleted) sum += item.qty;
+              return countOK(sum);
+            });
+          }) && sum === e.nI;
+      }
       case "rename": case "merge": return validName(e.from) && validName(e.to) && (e.type === "rename" || countOK(e.n));
       case "vdel": return validName(e.v) && countOK(e.n);
       case "revert": return typeof e.of === "string";
@@ -745,7 +989,7 @@ function validLedger(s) {
   });
 }
 function backupCopy(s) {
-  return {v:1, updatedAt:s.updatedAt, categories:s.categories, nextCatId:s.nextCatId,
+  return {v:1, updatedAt:s.updatedAt, categories:withNoteAliases(s.categories, s.viewers), nextCatId:s.nextCatId,
     viewers:s.viewers, vacations:s.vacations || [], log:s.log || []};
 }
 function backupKeys() {
@@ -780,7 +1024,7 @@ var upgradeMarker = LS_KEY + ".upgraded.1.1.0";
 function setLedgerLock(locked, unreadable) {
   $("editPanel").inert = $("ledgerMain").inert = locked;
   $("ledgerMain").hidden = !!unreadable;
-  ["viewerInput", "addBtn", "delBtn", "importBtn", "sheetBtn"].forEach(function(id) {
+  ["recordToggle", "viewerInput", "addBtn", "delBtn", "importBtn", "sheetBtn"].forEach(function(id) {
     $(id).disabled = locked;
   });
 }
@@ -801,6 +1045,7 @@ function loadState() {
       var saved = JSON.parse(lastRaw);
       if (!validLedger(saved)) throw Error();
       state = Object.assign(defaultState(), saved);
+      state.categories = withNoteAliases(state.categories, state.viewers);
       if (!prepareUpgrade()) {
         storageBlocked = upgradeBlocked = true;
         setLedgerLock(true, false);
@@ -860,6 +1105,7 @@ function storeLocal(next, recovering) {
 }
 function persist(next) {
   next = next || state;
+  next.categories = withNoteAliases(next.categories, next.viewers);
   if (lastRaw && !storageBlocked) snapshot(JSON.parse(lastRaw));
   next.updatedAt = Date.now();
   if (!storeLocal(next)) return false;
@@ -1067,6 +1313,9 @@ function logText(e) {
     case "del":    return e.v + " · " + cn + " −1 (" + fmtDate(e.d) + ")" + (e.gone ? " · 카드 제거" : "");
     case "edit":   return e.v + " · " + cn + " 수정 ×" + e.oq + " " + fmtDate(e.od) + " → ×" + e.nq + " " + fmtDate(e.nd);
     case "import": return "시트 가져오기 · " + e.nV + "명 " + e.nI + "개" + (e.skip ? " (기타 " + e.skip + "개 제외)" : "");
+    case "noteBatch": return "메모 입력 · " + (e.nI ? e.lines.filter(function(line) {
+      return line.items.some(function(item) { return !item.deleted; });
+    }).length + "줄 · " + e.nI + "개" : "전체 삭제") + " (" + fmtDate(e.d) + ")" + (e.editedAt ? " · 수정됨" : "");
     case "rename": return "이름 변경 · " + e.from + " → " + e.to;
     case "merge":  return "병합 · " + e.from + " → " + e.to + " (" + e.n + "개)";
     case "vdel":   return "시청자 삭제 · " + e.v + " (" + e.n + "개)";
@@ -1094,16 +1343,33 @@ function matchesEdit(e, row, index) {
       if (!later) return true;
     }
     if (later.type === "import" && e.nd === null) return true;
+    if (later.type === "noteBatch") return later.lines.some(function(line) {
+      return line.items.some(function(item) { return (item.v || line.v) === e.v && (item.d || later.d) === e.nd && item.id === e.cat; });
+    });
     if (later.from === e.v || later.to === e.v) return true;
     if (later.v !== e.v) return false;
     return later.type === "vdel" || (later.cat === e.cat &&
       (later.d === e.nd || later.od === e.nd || later.nd === e.nd));
   });
 }
+// These actions update rows and history together. Do not consume a pending
+// date, collapse a card or clear the form until both have been written.
+var recordFailure = "저장 실패 · 이번 변경은 반영되지 않았어요. 저장 공간을 확인한 뒤 다시 시도하세요.";
+function commitManual(previous) {
+  if (!persist()) {
+    state = JSON.parse(previous);
+    if (!storageBlocked) warnStorage(recordFailure);
+    toast("저장하지 못해 이번 변경을 취소했어요.", false, true);
+    return false;
+  }
+  if ($("storageNote").textContent === recordFailure) warnStorage("");
+  return true;
+}
 function revertEntry(id) {
   var e = null;
   for (var i = 0; i < state.log.length; i++) if (state.log[i].id === id) { e = state.log[i]; break; }
   if (!e || !canRevert(e)) return;
+  var previous = JSON.stringify(state);
   var ok = false, msg = "";
   if (e.type === "add") {
     var r = removeOne(e.v, e.cat, e.d);
@@ -1140,7 +1406,8 @@ function revertEntry(id) {
   if (ok) {
     e.reverted = true;
     pushLog({ type: "revert", of: logText(e), ofId: e.id });
-    persist(); renderAll(e.v);
+    if (!commitManual(previous)) return;
+    renderAll(e.v);
     toast(msg, false);
   } else {
     toast(msg, false, true);
@@ -1170,16 +1437,19 @@ $("toastUndo").addEventListener("click", function () {
 var selCat = null, expanded = null, editingRow = null, backDate = null;
 
 function doAdd(vName, catId, dateStr) {
+  var previous = JSON.stringify(state);
   var usedBackDate = dateStr === undefined;
   var d = usedBackDate ? (backDate || todayStr()) : dateStr;
   var before = rowAt(vName, catId, d);
   if (!addItem(vName, catId, d, 1)) return;
   var e = pushLog({ type: "add", v: vName, cat: catId, d: d, cn: catById(catId).name });
   trackChange(e, before && before.editId);
+  if (!commitManual(previous)) return false;
   lastUndoId = e.id;
   if (usedBackDate) { backDate = null; updateDateBtn(); }
-  persist(); renderAll(vName);
+  renderAll(vName);
   toast(esc(vName) + " · " + esc(catById(catId).name) + " <b>+1</b> (" + fmtDate(d) + ")", true);
+  return true;
 }
 function doDel(vName, catId) {
   var cat = catById(catId);
@@ -1187,6 +1457,7 @@ function doDel(vName, catId) {
     toast("<b>Not Found</b> — 「" + esc(vName) + "」 시청자가 없어요", false, true);
     return;
   }
+  var previous = JSON.stringify(state);
   var r = removeOne(vName, catId);
   if (!r) {
     toast("<b>Not Found</b> — " + esc(vName) + "에게 " + esc(cat.name) + " 없음", false, true);
@@ -1195,11 +1466,13 @@ function doDel(vName, catId) {
   var e = pushLog({ type: "del", v: vName, cat: catId, d: r.d, gone: r.viewerGone, cn: cat.name });
   trackChange(e, r.previousId);
   if (r.previousId && !rowAt(vName, catId, r.d)) e.emptied = true;
+  if (!commitManual(previous)) return false;
   lastUndoId = e.id;
   if (r.viewerGone && expanded === vName) expanded = null;
-  persist(); renderAll(r.viewerGone ? null : vName);
+  renderAll(r.viewerGone ? null : vName);
   toast(esc(vName) + " · " + esc(cat.name) + " <b>−1</b> (" + fmtDate(r.d) + ")" +
         (r.viewerGone ? " · 정리 완료, 카드 제거 🎉" : ""), true);
+  return true;
 }
 
 function topAction(kind) {
@@ -1216,7 +1489,7 @@ function topAction(kind) {
     showConfirmStrip(name);
     return;
   }
-  if (kind === "add") doAdd(name, selCat); else doDel(name, selCat);
+  if (!(kind === "add" ? doAdd(name, selCat) : doDel(name, selCat))) return;
   $("viewerInput").value = "";
   renderSuggest();
   $("viewerInput").focus();
@@ -1244,15 +1517,15 @@ function showConfirmStrip(name) {
     });
   });
   $("csYes").addEventListener("click", function() { confirmNewViewer(); });
-  $("csNo").addEventListener("click", hideConfirmStrip);
+  $("csNo").addEventListener("click", function() { hideConfirmStrip(); $("viewerInput").focus(); });
   $(matches.length ? "csNo" : "csYes").focus();
 }
 function hideConfirmStrip() { pendingNew = null; $("confirmStrip").style.display = "none"; }
 function confirmNewViewer(existing) {
   if (!pendingNew || !selCat) return;
   var n = existing || pendingNew;
+  if (!doAdd(n, selCat)) return;
   hideConfirmStrip();
-  doAdd(n, selCat);
   $("viewerInput").value = "";
   renderSuggest();
   $("viewerInput").focus();
@@ -1268,6 +1541,7 @@ function renderChips() {
   });
   h += '<button class="chip mgr" id="catMgrBtn">＋ 카테고리 관리</button>';
   $("chipRow").innerHTML = h;
+  window.dispatchEvent(new Event("notealiaseschange"));
 }
 $("chipRow").addEventListener("click", function (ev) {
   var b = ev.target.closest("button");
@@ -1509,6 +1783,7 @@ $("resetFilters").addEventListener("click", function() {
   clearSearch();
 });
 function renderCards(flashName) {
+  window.dispatchEvent(new Event("noteviewerschange"));
   var names = viewerNames(), wall = $("cardWall");
   /*펼친 카드는 항상 맨 위로, 나머지는 가나다순 유지 */
   if (expanded && state.viewers[expanded]) {
@@ -1653,6 +1928,222 @@ function saveRowEdit() {
   toast(esc(v) + " 항목 수정됨" + (gone ? " · 카드 제거" : ""), true);
 }
 
+/* ---------------- memo history ---------------- */
+function batchKey(r) { return JSON.stringify([r.v,r.id,r.d]); }
+function batchFields(r) { return {v:r.v,id:r.id,qty:r.qty,d:r.d}; }
+function batchRows(batch) {
+  var rows = [], groups = new Map(), renamed = state.log.slice(0,state.log.indexOf(batch)).reverse();
+  batch.lines.forEach(function(line,li) {
+    line.items.forEach(function(item,ii) {
+      if (item.deleted) return;
+      // Stage 3 records carry viewer/date on the source line and batch.
+      var row = {v:item.v || line.v,id:item.id,qty:item.qty,d:item.d || batch.d,li:li,ii:ii,item:item};
+      var at = rowAt(row.v,row.id,row.d);
+      if (!at || at.editId !== item.marker) {
+        var name = row.v;
+        for (var e of renamed) {
+          if (e.type === "rename" && e.from === name) name = e.to;
+          if ((e.type === "merge" && e.from === name) || (e.type === "vdel" && e.v === name)) break;
+        }
+        if (name !== row.v && rowAt(name,row.id,row.d)) row.v = name;
+      }
+      var key = batchKey(row);
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(row);
+      rows.push(row);
+    });
+  });
+  // Roll back the marker chain in memory to prove each contribution. The
+  // quantity alone cannot distinguish a replacement row of exactly the same size.
+  groups.forEach(function(group) {
+    var first = group[0], active = rowAt(first.v,first.id,first.d);
+    var qty = active && active.q, marker = active && active.editId;
+    var safe = !batch.stale && !!catById(first.id);
+    for (var i = group.length-1; i >= 0; --i) {
+      var item = group[i].item;
+      if (qty !== item.after || marker !== item.marker || qty-item.qty !== item.before) safe = false;
+      qty = item.before;
+      marker = item.previousId;
+    }
+    group.forEach(function(r) { r.locked = !safe; });
+  });
+  return rows;
+}
+function sameBatchRow(a,b) {
+  return a.v === b.v && a.id === b.id && a.d === b.d && a.qty === b.qty;
+}
+function saveBatchChanges(batch, original, draft) {
+  var index = state.log.indexOf(batch);
+  var stale = "이미 변경된 항목이 있어요. 상세 내역을 다시 열어 확인하세요.";
+  if (index < 0 || batch.stale || storageBlocked) return stale;
+  var current = batchRows(batch), touched = new Set();
+  if (current.length !== original.length || draft.length !== original.length) return stale;
+  for (var i = 0; i < current.length; ++i) {
+    var source = current[i], target = draft[i];
+    if (!sameBatchRow(source,original[i])) return stale;
+    if (!target.deleted && sameBatchRow(source,target)) continue;
+    if (source.locked) return stale;
+    touched.add(batchKey(source));
+    if (target.deleted) continue;
+    if (!validName(target.v) || !catById(target.id) || !countOK(target.qty) || target.qty < 1 ||
+        !target.d || !validDate(target.d)) return (i+1)+"번째 항목의 닉네임, 카테고리, 양의 정수 수량과 날짜를 확인하세요.";
+    touched.add(batchKey(target));
+  }
+  if (!touched.size) return "";
+  var viewers = JSON.parse(JSON.stringify(state.viewers));
+  var updated = JSON.parse(JSON.stringify(batch)), log = state.log.slice();
+  // Remove every contribution at affected keys before applying any change.
+  // This keeps pre-existing balances and makes swaps independent of edit order.
+  for (var j = current.length-1; j >= 0; --j) {
+    var old = current[j];
+    if (!touched.has(batchKey(old))) continue;
+    if (old.locked) return stale;
+    var cats = viewers[old.v], arr = cats[old.id];
+    var hit = arr.find(function(r) { return r.d === old.d; });
+    if (!hit || hit.editId !== old.item.marker || hit.q !== old.item.after) return stale;
+    hit.q = old.item.before;
+    if (old.item.previousId) hit.editId = old.item.previousId;
+    else delete hit.editId;
+    if (hit.q === 0) arr.splice(arr.indexOf(hit),1);
+    if (!arr.length) delete cats[old.id];
+    if (!Object.keys(cats).length) delete viewers[old.v];
+  }
+  var revision = "M"+Date.now().toString(36)+Math.random().toString(36).slice(2);
+  updated.nI = 0;
+  for (var k = 0; k < draft.length; ++k) {
+    var dest = draft[k], src = current[k], entry = updated.lines[src.li].items[src.ii];
+    if (dest.deleted) { entry.deleted = true; continue; }
+    updated.nI += dest.qty;
+    if (!touched.has(batchKey(dest))) continue;
+    var destCats = viewers[dest.v] || (viewers[dest.v] = {});
+    var rows = destCats[dest.id] || [];
+    var row = rows.find(function(r) { return r.d === dest.d; });
+    var marker = revision+"_"+k, before = row ? row.q : 0;
+    if (!countOK(before+dest.qty)) return "수량이 너무 커서 저장할 수 없어요.";
+    if (!sameBatchRow(src,dest) && !entry.initial) entry.initial = batchFields(src);
+    Object.assign(entry,batchFields(dest),{cn:catById(dest.id).name,marker:marker,before:before,after:before+dest.qty});
+    if (row && row.editId) entry.previousId = row.editId;
+    else delete entry.previousId;
+    if (row) { row.q = entry.after; row.editId = marker; }
+    else destCats[dest.id] = normalize(rows.concat({q:dest.qty,d:dest.d,editId:marker}));
+  }
+  if (!fitsLedger(updated.nI,batch.nI)) return "장부 전체 수량 한도를 초과했어요.";
+  updated.editedAt = Date.now();
+  log[index] = updated;
+  if (!persist(Object.assign({},state,{viewers:viewers,log:log}))) return "저장하지 못했어요. 다른 탭의 변경과 저장 공간을 확인하세요.";
+  if (expanded && !state.viewers[expanded]) expanded = null;
+  editingRow = null;
+  hideConfirmStrip();
+  renderAll(); renderSuggest();
+  return "";
+}
+
+function openBatchDetail(id, editing) {
+  var batch = state.log.find(function(e) { return e.id === id && e.type === "noteBatch"; });
+  if (!batch) return;
+  var original = batchRows(batch), draft = original.map(batchFields);
+  var labels = {v:"닉네임",id:"카테고리",qty:"수량",d:"날짜"};
+  var anyLocked = original.some(function(r) { return r.locked; });
+  var editable = original.some(function(r) { return !r.locked; });
+  var acceptedNames = "";
+  function cell(r,i,key) {
+    var field = draft[i], value = field[key], label = labels[key];
+    var attr = ' data-field="'+key+'" aria-label="'+(i+1)+'번째 '+label+'"';
+    var category = catById(field.id);
+    var changed = !sameField(i,key);
+    var html = '<td data-label="'+label+'"'+(changed ? ' class="modified"' : "")+'>';
+    if (!editing || r.locked || field.deleted) {
+      html += esc(key === "id" ? (category ? category.name : r.item.cn) : value);
+    } else if (key === "id") {
+      html += '<select'+attr+'>'+state.categories.map(function(c) {
+        return '<option value="'+c.id+'"'+(c.id===value ? " selected" : "")+'>'+esc(c.name)+'</option>';
+      }).join("")+'</select>';
+    } else {
+      var type = key==="qty" ? 'number" min="1" step="1' : key==="d" ? "date" : "text";
+      html += '<input type="'+type+'"'+attr+' value="'+esc(value)+'" autocomplete="off">';
+    }
+    return html+"</td>";
+  }
+  function sameField(i,key) {
+    var from = !editing && original[i].item.initial || original[i];
+    return String(from[key]) === String(draft[i][key]);
+  }
+  function action(r,i) {
+    if (r.locked) return "변경 불가";
+    if (!editing) return r.item.initial ? "수정됨" : "";
+    if (draft[i].deleted) return '<button class="sugPill" data-keep="'+i+'">복구</button>';
+    return '<button type="button" data-trash="'+i+'" title="항목 삭제" aria-label="'+(i+1)+'번째 항목 삭제">'+
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button>';
+  }
+  function draw() {
+    var body = original.map(function(r,i) {
+      return '<tr data-batch-row="'+i+'"'+(draft[i].deleted ? ' class="pendingDelete"' : "")+'>'+
+        Object.keys(labels).map(function(key) {return cell(r,i,key);}).join("")+'<td>'+action(r,i)+'</td></tr>';
+    }).join("");
+    openModal('<h2>메모 입력 상세'+(editing ? " · 수정" : "")+'</h2><div class="hint">'+
+      esc(fmtTime(batch.t))+' 입력 · 총 '+batch.nI+'개'+(editing ? " · 수정과 삭제는 저장할 때 반영돼요." : "")+'</div>'+
+      (anyLocked ? '<div class="noteBox">수량이 바뀌었거나 입력 기록을 확인할 수 없는 항목은 수정할 수 없어요.</div>' : "")+
+      (body ? '<table id="batchTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>수량</th><th>날짜</th><th>상태</th></tr></thead><tbody>'+body+'</tbody></table>' :
+        '<div class="noteBox">이 묶음의 모든 항목을 삭제했어요.</div>')+
+      '<div role="alert" id="batchError"></div><div class="mrow">'+
+      (editing ? '<button class="mbtn gho" id="batchCancel">취소</button><button class="mbtn pri" id="batchSave">저장</button>' :
+        '<button class="mbtn gho" id="batchClose">닫기</button>'+(editable ? '<button class="mbtn pri" id="batchEdit">수정</button>' : ""))+
+      '</div>');
+    if (!editing) {
+      $("batchClose").onclick = closeModal;
+      if (editable) $("batchEdit").onclick = function() { openBatchDetail(id,true); };
+      return;
+    }
+    $("batchCancel").onclick = function() { openBatchDetail(id); };
+    $("batchTable").oninput = function(e) {
+      var key = e.target.dataset.field;
+      if (!key) return;
+      var i = Number(e.target.closest("tr").dataset.batchRow);
+      draft[i][key] = e.target.value;
+      e.target.closest("td").classList.toggle("modified",!sameField(i,key));
+      $("batchError").textContent = "";
+      acceptedNames = "";
+    };
+    $("batchTable").onclick = function(e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      acceptedNames = "";
+      if (b.dataset.keep !== undefined) { draft[b.dataset.keep].deleted = false; draw(); return; }
+      var i = Number(b.dataset.trash), row = original[i];
+      confirmModal("이 항목을 삭제할까요?", esc(row.v)+" · "+esc(row.item.cn)+" ×"+row.qty+
+        "<br>저장을 누르기 전까지 복구할 수 있어요.", "삭제", function() {
+        draft[i].deleted = true;
+        draw();
+      },true,draw);
+    };
+    $("batchSave").onclick = function() {
+      if (this.disabled || !this.isConnected) return;
+      var values = draft.map(function(r) {
+        return Object.assign({},r,{v:r.v.trim(),qty:/^\d+$/.test(String(r.qty)) ? Number(r.qty) : NaN});
+      });
+      var names = new Set(Object.keys(state.viewers));
+      values.forEach(function(r) { if (!r.deleted) names.add(r.v); });
+      var warnings = new Set();
+      values.forEach(function(r,i) {
+        if (r.deleted || r.v === original[i].v || state.viewers[r.v]) return;
+        names.forEach(function(n) { if (n !== r.v && noteNear(n,r.v)) warnings.add("「"+r.v+"」와 「"+n+"」"); });
+      });
+      var notice = Array.from(warnings).join(", ");
+      if (notice && notice !== acceptedNames) {
+        confirmModal("비슷한 닉네임이 있어요",esc(notice)+"을 별도 시청자로 저장할까요?", "별도 저장",function() {
+          acceptedNames = notice; draw(); $("batchSave").click();
+        },false,draw);
+        return;
+      }
+      this.disabled = true;
+      var error = saveBatchChanges(batch,original,values);
+      if (error) { $("batchError").textContent = error; this.disabled = false; return; }
+      openBatchDetail(id);
+    };
+  }
+  draw();
+}
+
 /* ---------------- log render ---------------- */
 var logOpen = false;
 function renderLog() {
@@ -1664,12 +2155,15 @@ function renderLog() {
   box.innerHTML = state.log.map(function (e) {
     return '<div class="logItem"><span class="logTime">' + fmtTime(e.t) + "</span>" +
       '<span class="logText' + (e.reverted ? " reverted" : "") + '">' + esc(logText(e)) + "</span>" +
+      (e.type === "noteBatch" ? '<button class="sugPill" id="batch-'+e.id+'" data-batch="'+e.id+'">상세</button>' : "") +
       (canRevert(e) ? '<button class="logUndo" data-lr="' + e.id + '">되돌리기</button>' : "") +
       "</div>";
   }).join("");
 }
 $("logToggle").addEventListener("click", function () { logOpen = !logOpen; renderLog(); });
 $("logList").addEventListener("click", function (ev) {
+  var detail = ev.target.closest("[data-batch]");
+  if (detail) { openBatchDetail(detail.dataset.batch); return; }
   var b = ev.target.closest("[data-lr]");
   if (b) revertEntry(b.getAttribute("data-lr"));
 });
@@ -1693,14 +2187,84 @@ $("datePick").addEventListener("change", function () {
   if (backDate) toast("다음 추가는 <b>" + fmtDate(backDate) + "</b> 날짜로 기록돼요 (1회)", false);
 });
 
+/* ---------------- settings menu ---------------- */
+function closeSettings(restore) {
+  $("settingsMenu").hidden = true;
+  $("settingsToggle").setAttribute("aria-expanded", "false");
+  if (restore) $("settingsToggle").focus();
+}
+(function () {
+  var root = $("settings"), toggle = $("settingsToggle"), menu = $("settingsMenu");
+  function move(key) {
+    var list = Array.from(menu.querySelectorAll("button:enabled"));
+    var i = list.indexOf(document.activeElement);
+    if (key === "Home" || key === "End" || i < 0)
+      i = key === "End" || key === "ArrowUp" ? list.length - 1 : 0;
+    else i = (i + (key === "ArrowDown" ? 1 : -1) + list.length) % list.length;
+    menu.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+    list[i].focus();
+  }
+  toggle.addEventListener("click", function () {
+    if (menu.hidden) move("Home");
+    else closeSettings(true);
+  });
+  root.addEventListener("keydown", function (ev) {
+    if (ev.isComposing || ev.keyCode === 229) return;
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp" ||
+        (!menu.hidden && (ev.key === "Home" || ev.key === "End"))) {
+      ev.preventDefault();
+      move(ev.key);
+    } else if (!menu.hidden && (ev.key === "Escape" || ev.key === "Tab")) {
+      if (ev.key === "Escape") ev.preventDefault();
+      closeSettings(true);
+    }
+  });
+  function dismiss(ev) {
+    if (!menu.hidden && !root.contains(ev.target)) closeSettings(false);
+  }
+  document.addEventListener("pointerdown", dismiss, true);
+  document.addEventListener("focusin", dismiss);
+  document.addEventListener("click", dismiss, true);
+  // Includes programmatic launches from the sync warning banner.
+  menu.addEventListener("click", function (ev) {
+    if (ev.target.closest("button:enabled")) closeSettings(true);
+  }, true);
+})();
+
 /* ---------------- modal helpers ---------------- */
 var dialogTrigger = null;
+// Move the live form instead of rebuilding it; preserve its values and listeners
+// while the same dialog hosts the category manager.
+function parkRecordForm() {
+  if (!$("modalBox").contains($("editPanel"))) return;
+  $("ovl").before($("toast"));
+  $("editPanel").hidden = true;
+  $("appSurface").appendChild($("editPanel"));
+}
+function openRecordForm(returning) {
+  if ($("recordToggle").disabled || $("editPanel").inert) return;
+  $("ovl").classList.add("recordMode");
+  openModal("<h2>상품 기록</h2>");
+  dialogTrigger = $("recordToggle");
+  $("modalBox").append($("editPanel"),$("toast"));
+  $("editPanel").hidden = false;
+  $("toastUndo").disabled = false;
+  renderSuggest();
+  $(returning ? "catMgrBtn" : "viewerInput").focus();
+}
 function openModal(html) {
+  if (!$("settingsMenu").hidden) closeSettings(true);
   var box = $("modalBox");
   // A replacement dialog keeps the original launcher, even across confirmations.
   if (!$("ovl").classList.contains("show")) dialogTrigger = document.activeElement;
+  parkRecordForm();
   box.innerHTML = html;
   box.querySelector("h2").id = "modalTitle";
+  if ($("ovl").classList.contains("recordMode")) {
+    $("modalTitle").insertAdjacentHTML("afterend", '<div id="recordStorage" role="alert" hidden></div>');
+    warnStorage($("storageNote").textContent);
+  }
   $("ovl").classList.add("show");
   $("appSurface").inert = true;
   $("toastUndo").disabled = true;
@@ -1709,6 +2273,17 @@ function openModal(html) {
 }
 function closeModal() {
   if (!$("ovl").classList.contains("show")) return;
+  if ($("ovl").classList.contains("recordMode")) {
+    if ($("cmgClose") && !$("recordToggle").disabled) {
+      renderAll();
+      openRecordForm(true);
+      return;
+    }
+    parkRecordForm();
+    hideConfirmStrip();
+    $("ovl").classList.remove("recordMode");
+  }
+  if ($("noteCorrections")) $("noteCorrections").dispatchEvent(new Event("dismiss"));
   var trigger = dialogTrigger;
   dialogTrigger = null;
   $("ovl").classList.remove("show");
@@ -1721,7 +2296,7 @@ function closeModal() {
   }
   if (trigger && !trigger.isConnected && trigger.id) trigger = $(trigger.id);
   if (trigger && trigger.isConnected && trigger !== document.body && trigger.getClientRects().length) trigger.focus();
-  else $("jsonBtn").focus();
+  else $("settingsToggle").focus();
 }
 $("ovl").addEventListener("click", function (ev) { if (ev.target === this) closeModal(); });
 document.addEventListener("keydown", function (ev) {
@@ -1730,7 +2305,8 @@ document.addEventListener("keydown", function (ev) {
   if (ev.key !== "Tab") return;
   var box = $("modalBox");
   var items = Array.from(box.querySelectorAll("button,input,select,textarea,summary,a[href],[tabindex]"))
-    .filter(function(el) { return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length; });
+    .filter(function(el) { return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length &&
+      getComputedStyle(el).visibility === "visible"; });
   var first = items[0], last = items[items.length - 1];
   if (!items.includes(document.activeElement) || document.activeElement === (ev.shiftKey ? first : last)) {
     ev.preventDefault();
@@ -1835,25 +2411,32 @@ function openCatMgr() {
     '<div class="hint">이름을 고치면 자동 저장돼요. 항목이 남아있는 카테고리는 삭제할 수 없어요.</div>' +
     '<div class="mrow"><button class="mbtn gho" id="cmgClose">닫기</button></div>'
   );
-  $("cmgClose").addEventListener("click", function () { closeModal(); renderAll(); });
+  $("cmgClose").addEventListener("click", closeModal);
   $("ncAdd").addEventListener("click", function () {
     var n = $("ncName").value.trim();
     if (!n) return;
     if (catByName(n)) { toast("이미 있는 카테고리예요", false, true); return; }
+    if (aliasNameConflict(n)) { toast("메모장에서 같은 단축어를 먼저 바꿔 주세요.", false, true); return; }
     if (!countOK(state.nextCatId + 1)) { toast("카테고리 번호 한도를 초과했어요.", false, true); return; }
     var usedPals = state.categories.map(function (c) { return c.pal % PALETTE.length; });
     var pal = 0;
     for (var i = 0; i < PALETTE.length; i++) if (usedPals.indexOf(i) === -1) { pal = i; break; }
     if (usedPals.length >= PALETTE.length) pal = state.categories.length % PALETTE.length;
+    var previous = JSON.stringify(state);
     state.categories.push({ id: "c" + state.nextCatId++, name: n, pal: pal });
-    persist(); openCatMgr(); renderChips();
+    if (!commitManual(previous)) return;
+    openCatMgr(); renderChips();
   });
   $("modalBox").querySelectorAll("[data-cn]").forEach(function (inp) {
     inp.addEventListener("change", function () {
       var c = catById(inp.getAttribute("data-cn"));
       var n = inp.value.trim();
       if (!n || (catByName(n) && catByName(n) !== c)) { inp.value = c.name; return; }
-      c.name = n; persist(); renderChips();
+      if (aliasNameConflict(n)) { inp.value = c.name; toast("메모장에서 같은 단축어를 먼저 바꿔 주세요.", false, true); return; }
+      var previous = JSON.stringify(state);
+      c.name = n;
+      if (!commitManual(previous)) { inp.value = catById(c.id).name; return; }
+      renderChips();
     });
   });
   $("modalBox").querySelectorAll("[data-up],[data-dn]").forEach(function (b) {
@@ -1861,8 +2444,10 @@ function openCatMgr() {
       var up = b.hasAttribute("data-up");
       var i = parseInt(b.getAttribute(up ? "data-up" : "data-dn"), 10);
       var j = up ? i - 1 : i + 1;
+      var previous = JSON.stringify(state);
       var t = state.categories[i]; state.categories[i] = state.categories[j]; state.categories[j] = t;
-      persist(); openCatMgr(); renderChips();
+      if (!commitManual(previous)) return;
+      openCatMgr(); renderChips();
     });
   });
   $("modalBox").querySelectorAll("[data-cd]").forEach(function (b) {
@@ -1870,9 +2455,11 @@ function openCatMgr() {
       if (b.disabled) return;
       var id = b.getAttribute("data-cd");
       if (catTotalAll(id)) return;
-      if (selCat === id) selCat = null;
+      var previous = JSON.stringify(state);
       state.categories = state.categories.filter(function (c) { return c.id !== id; });
-      persist(); openCatMgr(); renderChips();
+      if (!commitManual(previous)) return;
+      if (selCat === id) selCat = null;
+      openCatMgr(); renderChips();
     });
   });
 }
@@ -1980,6 +2567,7 @@ function parseImport() {
   });
   $("impGo").addEventListener("click", function () {
     if (warning && !$("impAcknowledge").checked) return;
+    if (newCats.some(aliasNameConflict)) { toast("새 카테고리와 겹치는 메모장 단축어를 먼저 바꿔 주세요.", false, true); return; }
     if (!fitsLedger(items, 0)) return quantityError();
     if (!countOK(state.nextCatId + newCats.length)) { toast("카테고리 번호 한도를 초과했어요.", false, true); return; }
     newCats.forEach(function (n) {
@@ -2180,7 +2768,7 @@ function scheduleSync() {
   syncTimer = setTimeout(initialSync, 900);
 }
 function sharedData(s) {
-  return {categories:s.categories, nextCatId:s.nextCatId, viewers:s.viewers, vacations:s.vacations || []};
+  return {categories:withNoteAliases(s.categories, s.viewers), nextCatId:s.nextCatId, viewers:s.viewers, vacations:s.vacations || []};
 }
 function applyRemote(remote) {
   var data = Object.assign({categories:state.categories,nextCatId:state.nextCatId}, remote.state, {updatedAt:remote.updatedAt});
@@ -2394,30 +2982,703 @@ $("sheetBtn").addEventListener("click", function () {
   });
 });
 
+function openNoteAliases(editing) {
+  var categories = getNoteCategories();
+  var rows = categories.map(function(c) {
+    var palette = palOf(c);
+    if (!editing) return '<div class="snapshot"><span class="catTag" style="background:'+palette.bg+';color:'+palette.tx+'">'+esc(c.name)+'</span><b>'+esc(c.alias)+'</b></div>';
+    return '<div class="noteAliasRow"><label class="catTag" for="alias-'+c.id+'" style="background:'+palette.bg+';color:'+palette.tx+'">'+esc(c.name)+'</label>'+
+      '<input id="alias-'+c.id+'" data-note-alias="'+c.id+'" type="text" autocomplete="off" spellcheck="false" value="'+esc(c.alias)+'">'+
+      '<button class="mbtn gho" data-recommend="'+c.id+'" aria-label="'+esc(c.name)+' 단축어 추천">추천</button></div>';
+  }).join("");
+  openModal('<h2>카테고리 단축어'+(editing ? " 수정" : "")+'</h2>'+
+    '<div class="hint">닉네임 뒤에 단축어와 수량을 입력하고 스페이스나 엔터를 누르면 상품 이름으로 바뀌어요.</div>'+
+    (rows ? (editing ? '<div class="noteBox">한글 자음·한글 음절·영문으로 1~12자까지 입력하세요. 영문 대소문자는 구분하지 않아요. 자동 추천은 보유 수량이 많은 상품부터 전체 단축어를 다시 제안해요.</div>'+
+      '<div class="mrow"><button class="mbtn gho" id="aliasRecommendAll">단축어 자동 추천</button></div>' : "")+rows :
+      '<div class="noteBox">상품 기록에서 카테고리를 먼저 추가하세요.</div>')+
+    '<div id="aliasError" role="alert"></div><div class="mrow"><button id="aliasCancel" class="mbtn gho">'+(editing ? "취소" : "닫기")+'</button>'+
+    (rows ? (editing ? '<button id="aliasSave" class="mbtn pri">저장</button>' :
+      '<button id="aliasEdit" class="mbtn pri">수정</button>') : "")+'</div>');
+  $("aliasCancel").onclick = editing ? function() { openNoteAliases(false); } : closeModal;
+  if (!rows) return;
+  if (!editing) {
+    $("aliasEdit").onclick = function() { openNoteAliases(true); };
+    return;
+  }
+  $("aliasRecommendAll").onclick = function() {
+    var fresh = categories.map(function(c) { return {id:c.id, name:c.name}; });
+    withNoteAliases(fresh, state.viewers).forEach(function(c) { $("alias-"+c.id).value = c.alias; });
+    $("aliasError").textContent = "";
+  };
+  var reserved = new Map(categories.map(function(c) { return [aliasReservedName(c.name),c.name]; }));
+  function read(c) { return $("alias-"+c.id).value.trim().normalize("NFC"); }
+  categories.forEach(function(c) {
+    $("modalBox").querySelector('[data-recommend="'+c.id+'"]').onclick = function() {
+      var used = new Set(reserved.keys());
+      categories.forEach(function(other) { if (other.id !== c.id) used.add(noteAliasKey(read(other))); });
+      var field = $("alias-"+c.id);
+      field.value = recommendNoteAlias(c.name,used);
+      $("aliasError").textContent = "";
+      field.select();
+    };
+  });
+  $("aliasSave").onclick = function() {
+    var used = new Map(), edited = [];
+    for (var c of categories) {
+      var alias = read(c), key = noteAliasKey(alias);
+      var error = !validNoteAlias(alias) ? "한글 자음·한글 음절·영문 1~12자를 입력하세요." :
+        reserved.has(key) ? "「"+reserved.get(key)+"」 이름과 겹치는 단축어예요." :
+        used.has(key) ? "「"+used.get(key)+"」 단축어와 중복돼요." : "";
+      if (error) {
+        $("aliasError").textContent = c.name+" · "+error;
+        $("alias-"+c.id).focus();
+        return;
+      }
+      used.set(key,c.name);
+      edited.push(Object.assign({}, c, {alias:alias}));
+    }
+    if (edited.some(function(c,i) { return c.alias !== categories[i].alias; }) &&
+        !persist(Object.assign({},state,{categories:edited}))) {
+      $("aliasError").textContent = "저장하지 못했어요. 저장 공간이나 다른 탭의 변경 사항을 확인하세요.";
+      return;
+    }
+    closeModal();
+    window.dispatchEvent(new Event("notealiaseschange"));
+    $("noteText").focus({preventScroll:true});
+  };
+}
+$("noteKeyboard").onclick = function() { openNoteAliases(false); };
+
+// Compare decomposed Hangul so a changed vowel or final consonant costs one edit.
+function noteNear(a,b) {
+  var x = nameKey(a).normalize("NFD"), y = nameKey(b).normalize("NFD");
+  if (Math.abs(x.length-y.length) > 1) return false;
+  var i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  return x.slice(i + (x.length >= y.length ? 1 : 0)) ===
+         y.slice(i + (y.length >= x.length ? 1 : 0));
+}
+
+function noteDictionary() {
+  var prizes = new Map(), maxLength = 0;
+  getNoteCategories().forEach(function(cat) {
+    [cat.name, cat.alias].filter(Boolean).forEach(function(label) {
+      var key = nameKey(label);
+      maxLength = Math.max(maxLength,key.length);
+      if (!prizes.has(key)) prizes.set(key, []);
+      var ids = prizes.get(key);
+      if (!ids.includes(cat.id)) ids.push(cat.id);
+    });
+  });
+  return {prizes:prizes, maxLength:maxLength, names:Object.keys(state.viewers)};
+}
+
+function parseNoteLine(line, dict) {
+  var split = line.indexOf("//");
+  var body = (split < 0 ? line : line.slice(0,split)).trim();
+  var result = {status:"empty", name:"", items:[], message:"", comment:split < 0 ? "" : line.slice(split)};
+  if (!body) return result;
+  dict = dict || noteDictionary();
+  function issue(message, suggestions) {
+    result.status = suggestions && suggestions.length ? "review" : "error";
+    result.suggestions = suggestions || [];
+    result.message = message + (result.suggestions.length ? " · " + result.suggestions.slice(0,3).join(" / ") + "?" : "");
+    return result;
+  }
+  // Require a complete category match before interpreting a digit as a quantity (1등).
+  function matches(token) {
+    var choices = [];
+    function add(key, number) {
+      var ids = dict.prizes.get(key);
+      if (ids) ids.forEach(function(id) { choices.push({id:id,qty:number}); });
+    }
+    add(token,1);
+    // 상품23 may mean 상품 ×23 or 상품2 ×3. Keep both for review.
+    var digitsEnd = token.endsWith("개") ? token.length-1 : token.length;
+    var start = digitsEnd;
+    while (start > 0 && /\d/.test(token[start-1])) start--;
+    for (var cut = start; cut < digitsEnd && cut <= dict.maxLength; cut++) {
+      var prefix = token.slice(0,cut);
+      if (dict.prizes.has(prefix)) add(prefix,Number(token.slice(cut,digitsEnd)));
+    }
+    return choices;
+  }
+  var words = body.split(/\s+/u);
+  var name = words.shift();
+  if (words.length && dict.names.includes(body)) return issue("닉네임과 상품 확인",[body]);
+  var exact = dict.names.includes(name), alternatives = [];
+  if (!words.length && exact) return issue("상품을 입력하세요");
+  if (name.length > 512) return issue("닉네임과 상품을 띄어 써 주세요");
+  function compactTokens() {
+    var compact = [];
+    var trailing = name.match(/\d+개?$/);
+    var firstCut = Math.max(1,name.length - dict.maxLength - (trailing ? trailing[0].length : 0));
+    for (var cut = firstCut; cut < name.length; cut++) {
+      var suffix = name.slice(cut);
+      if (matches(nameKey(suffix)).length) compact.push([name.slice(0,cut),suffix]);
+    }
+    return compact;
+  }
+  var compact = compactTokens();
+  var known = compact.filter(function(pair) { return dict.names.includes(pair[0]); });
+  if (words.length) {
+    var longer = dict.names.filter(function(n) {
+      return /\s/u.test(n) && body.startsWith(n) && /\s/u.test(body.charAt(n.length));
+    });
+    if (longer.length) {
+      if (longer.length > 1 || matches(nameKey(words[0])).length) return issue("닉네임 확인",longer);
+      name = longer[0];
+      words = body.slice(name.length).trim().split(/\s+/u);
+    } else if (known.length) {
+      // A joined first prize still counts when more prizes follow it.
+      if (exact || matches(nameKey(name)).length) {
+        alternatives = known.map(function(pair) { return pair.join(" "); });
+      } else if (known.length === 1) {
+        name = known[0][0];
+        words.unshift(known[0][1]);
+      } else return issue("닉네임과 첫 상품을 띄어 써 주세요",known.map(function(pair) { return pair.join(" "); }));
+    } else if (!exact && compact.length) {
+      // Without a known viewer the joined token might itself be a nickname.
+      alternatives = compact.map(function(pair) { return pair.join(" "); });
+    }
+  } else {
+    if (known.length) compact = known;
+    if (compact.length !== 1) return issue("닉네임과 상품을 띄어 써 주세요");
+    name = compact[0][0];
+    words.push(compact[0][1]);
+  }
+  result.name = name;
+  if (!validName(name)) return issue("닉네임을 확인하세요");
+  var total = 0;
+  for (var i = 0; i < words.length;) {
+    var candidates = [], key = "";
+    for (var j = i; j < words.length; j++) {
+      key += nameKey(words[j]);
+      var found = matches(key);
+      found.forEach(function(item) { candidates.push({item:item,end:j+1}); });
+      if (key.length >= dict.maxLength || /^\d+개?$/.test(words[j+1] || "")) break;
+    }
+    // In "노래 미션권", 노래 alone only works if 미션권 can start another prize.
+    if (candidates.length > 1) {
+      var longest = candidates[candidates.length-1].end;
+      candidates = candidates.filter(function(c) {
+        if (c.end === longest) return true;
+        var next = nameKey(words[c.end]);
+        return matches(next).length || Array.from(dict.prizes.keys()).some(function(label) {
+          return label.startsWith(next);
+        });
+      });
+      if (candidates.length > 1) return issue("상품 구분 확인",candidates.map(function(c) { return catById(c.item.id).name; }));
+    }
+    if (!candidates.length) {
+      var unknown = words[i].replace(/\d+개?$/,"");
+      if (!unknown || /^[+\-]?\d/.test(unknown)) return issue("수량을 확인하세요");
+      var similar = state.categories.map(function(c) { return c.name; }).filter(function(n) {
+        return noteNear(n,unknown) || (unknown.length >= 2 && nameKey(n).startsWith(nameKey(unknown)));
+      });
+      var word = Array.from(body.matchAll(/\S+/gu)).slice(i-words.length)[0];
+      result.replaceAt = line.indexOf(body) + word.index;
+      result.replaceLength = unknown.length;
+      return issue("상품 확인 · "+words[i],similar);
+    }
+    var item = candidates[0].item;
+    i = candidates[0].end;
+    if (i < words.length && /^\d+개?$/.test(words[i]) && !dict.prizes.has(nameKey(words[i]))) {
+      if (/\d+개?$/.test(words[i-1]) && !dict.prizes.has(nameKey(words[i-1]))) return issue("수량을 확인하세요");
+      item.qty = Number(words[i++].replace(/개$/,""));
+    }
+    total += item.qty;
+    if (item.qty < 1 || !Number.isSafeInteger(total)) return issue("수량은 1 이상의 정수로 입력하세요");
+    result.items.push(item);
+  }
+  var existing = dict.names.includes(name);
+  if (alternatives.length || (!existing && matches(nameKey(name)).length)) {
+    result.checkName = true;
+    result.existingName = existing;
+    if (alternatives.length) return issue("닉네임 확인 · "+name,alternatives);
+    result.status = "review";
+    result.suggestions = [];
+    result.message = "상품과 같은 닉네임인지 확인하세요 · "+name;
+    return result;
+  }
+  if (!existing) {
+    var close = dict.names.filter(function(n) { return noteNear(n,name); });
+    if (close.length) {
+      result.checkName = true;
+      return issue("닉네임 확인 · "+name,close);
+    }
+  }
+  result.status = existing ? "ok" : "new";
+  result.message = (existing ? "" : "신규 · ") + name + " · " + result.items.map(function(item) {
+    return catById(item.id).name + " ×" + item.qty;
+  }).join(" · ");
+  return result;
+}
+
+// Parse the complete submission before adding any new names to the ledger.
+function checkNoteLines(lines) {
+  var dict = noteDictionary(), newNames = new Set();
+  lines.forEach(function(line) {
+    line.parsed = parseNoteLine(line.text, dict);
+    if (line.parsed.status === "new" || (line.parsed.checkName && !line.parsed.existingName)) newNames.add(line.parsed.name);
+  });
+  lines.forEach(function(line) {
+    var p = line.parsed;
+    if (!newNames.has(p.name) || (!p.checkName && p.status !== "new")) return;
+    var near = Array.from(newNames).filter(function(n) { return n !== p.name && noteNear(n,p.name); });
+    if (near.length) {
+      p.suggestions = (p.suggestions || []).concat(near);
+      p.checkName = true;
+      p.status = "review";
+      p.message = "비슷한 닉네임 확인 · "+p.name;
+    }
+  });
+}
+function noteReady(line) {
+  var p = line.parsed;
+  return p.status === "ok" || p.status === "new" || (p.checkName && line.accepted === p.name);
+}
+function stageNoteBatch(tx, lines) {
+  // The new balances and their history share one localStorage write. Keep the
+  // live state untouched until that write succeeds, including on quota errors.
+  var previous = state.log.find(function(e) { return e.id === tx.id; });
+  if ((previous && (previous.type !== "noteBatch" || previous.stale)) || (!previous && tx.saved)) return null;
+  var batch = previous ? Object.assign({},previous,{lines:previous.lines.slice()}) :
+    {type:"noteBatch", id:tx.id, t:tx.time, d:tx.date, lines:[], nI:0};
+  var viewers = JSON.parse(JSON.stringify(state.viewers)), added = 0;
+  for (var line of lines) {
+    var p = line.parsed;
+    if (!noteReady(line) || !validName(p.name) || batch.lines.some(function(l) {return l.index === line.index;})) return null;
+    var cats = viewers[p.name] || (viewers[p.name] = {});
+    var saved = {index:line.index, original:line.original.trim(), text:line.text.split("//")[0].trim(), v:p.name, items:[]};
+    for (var item of p.items) {
+      var rows = cats[item.id] || [], row = rows.find(function(r) {return r.d === tx.date;});
+      var before = row ? row.q : 0;
+      var marker = tx.id+"_"+line.index+"_"+saved.items.length;
+      var entry = {id:item.id, cn:catById(item.id).name, qty:item.qty, before:before, after:before+item.qty, marker:marker};
+      if (row && row.editId) entry.previousId = row.editId;
+      saved.items.push(entry);
+      if (row) { row.q = entry.after; row.editId = marker; }
+      else cats[item.id] = normalize(rows.concat({q:item.qty,d:tx.date,editId:marker}));
+      added += item.qty;
+    }
+    batch.lines.push(saved);
+  }
+  if (!fitsLedger(added,0)) return null;
+  batch.nI += added;
+  var log = state.log.filter(function(e) { return e.id !== tx.id; });
+  log.unshift(batch);
+  return Object.assign({}, state, {viewers:viewers, log:log.slice(0,200)});
+}
+
+/* ---------------- floating notepad ---------------- */
+(function () {
+  var panel = $("notePanel"), toggle = $("noteToggle"), input = $("noteText"), mirror = $("noteMirror");
+  var draftKey = LS_KEY + ".note.draft", rectKey = LS_KEY + ".ui.noteRect";
+  var pendingKey = draftKey+".pending", tx = null;
+  var preferred = null, gesture = null;
+  try { input.value = sessionStorage.getItem(draftKey) || ""; } catch (err) {}
+  try {
+    var saved = JSON.parse(localStorage.getItem(rectKey));
+    if (saved && [saved.x, saved.y, saved.w, saved.h].every(Number.isFinite)) preferred = saved;
+  } catch (err) {}
+
+  // Native text selection, composition and undo stay in the textarea.
+  function alignText() {
+    mirror.style.width = input.clientWidth + "px";
+    mirror.scrollTop = input.scrollTop;
+    mirror.scrollLeft = input.scrollLeft;
+  }
+  var feedback = [], previousLines = [];
+  function previewLine() {
+    var index = input.value.slice(0,input.selectionStart).split("\n").length - 1;
+    var current = feedback[index];
+    var preview = $("notePreview");
+    preview.textContent = preview.title = current ? current.message : "";
+    preview.className = current ? current.status : "";
+  }
+  function paint(typing) {
+    var value = input.value;
+    var dict = state && value.trim() ? noteDictionary() : null;
+    var lines = value.split("\n");
+    // Recheck every line when the ledger or aliases change, only edited lines while typing.
+    feedback = lines.map(function(line,index) {
+      if (typing && previousLines[index] === line) return feedback[index];
+      return dict ? parseNoteLine(line,dict) : {status:"empty",message:""};
+    });
+    previousLines = lines;
+    mirror.innerHTML = lines.map(function(line,index) {
+      var text = esc(line).replace(/\/\/.*/, '<span class="noteComment">$&</span>');
+      return '<span class="noteLine '+feedback[index].status+'">'+text+'</span>';
+    }).join("\n") + "\u200b";
+    previewLine();
+    alignText();
+    $("noteDraft").hidden = !value;
+    var actionable = lines.some(function(line) { return !!line.split("//")[0].trim(); });
+    $("noteSubmit").hidden = !actionable;
+    panel.classList.toggle("hasInput", actionable);
+    toggle.title = value ? "메모장 · 작성 중인 메모 있음" : "메모장";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+  var composing = false;
+  input.addEventListener("compositionstart", function() { composing = true; });
+  input.addEventListener("compositionend", function() { composing = false; });
+  function expandAlias(e) {
+    if (composing || e.isComposing || input.selectionStart !== input.selectionEnd) return;
+    var space = e.inputType === "insertText" && e.data === " ";
+    if (!space && e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+    var end = input.selectionStart - 1, value = input.value;
+    if (value[end] !== (space ? " " : "\n")) return;
+    var line = value.slice(value.lastIndexOf("\n", end - 1) + 1, end).trimStart();
+    if (!line || line.includes("//") || Object.hasOwn(state.viewers,line)) return;
+    var token = line.match(/\S+$/u);
+    if (!token) return;
+    var text = token[0], compact = token.index === 0;
+    if (compact) {
+      var name = parseNoteLine(line).name;
+      if (!name || !Object.hasOwn(state.viewers,name)) return;
+      text = text.slice(name.length);
+    }
+    var match = text.match(/^([^\d]+?)(\d+개?)?$/u);
+    if (!match) return;
+    var key = noteAliasKey(match[1]);
+    var category = getNoteCategories().find(function(c) { return noteAliasKey(c.alias) === key; });
+    if (!category || /\/\/|[\r\n]/.test(category.name)) return;
+    // A product ending in a digit can absorb the amount or point at a different
+    // product. Compare the whole line, including tokens after the caret.
+    var nextBreak = value.indexOf("\n", end);
+    var original = line + value.slice(end, nextBreak < 0 ? value.length : nextBreak);
+    var dict = noteDictionary(), before = parseNoteLine(original, dict);
+    if (!before.items.some(function(item) { return item.id === category.id; })) return;
+    var replacement = category.name + (match[2] && /\d$/.test(category.name) ? " " : "");
+    var offset = line.length - text.length;
+    var candidate = original.slice(0,offset) + replacement + original.slice(offset + match[1].length);
+    var after = parseNoteLine(candidate, dict);
+    if (before.name !== after.name || before.status !== after.status || before.comment !== after.comment ||
+        JSON.stringify(before.items) !== JSON.stringify(after.items)) return;
+    var start = end - text.length;
+    input.setRangeText(replacement, start, start + match[1].length, "preserve");
+  }
+  input.addEventListener("input", function(e) {
+    expandAlias(e);
+    paint(true);
+    saveDraft();
+  });
+  function saveDraft() {
+    try {
+      if (input.value) sessionStorage.setItem(draftKey, input.value);
+      else sessionStorage.removeItem(draftKey);
+      sessionStorage.removeItem(pendingKey);
+      $("noteError").textContent = "";
+      return true;
+    } catch (err) { $("noteError").textContent = "임시 저장 실패 · 새로고침 전 복사하세요"; return false; }
+  }
+  // If the browser stopped between the ledger commit and draft cleanup, only
+  // discard lines whose exact batch and indexes made it into local history.
+  window.addEventListener("noteloaded", function() {
+    if (storageBlocked) return;
+    try {
+      var pending = JSON.parse(sessionStorage.getItem(pendingKey));
+      if (!pending) return;
+      var batch = state.log.find(function(e) { return e.id === pending.id && e.type === "noteBatch"; });
+      if (batch && pending.indexes.every(function(i) { return batch.lines.some(function(l) {return l.index === i;}); })) {
+        input.value = pending.after;
+        paint();
+      }
+      saveDraft();
+    } catch (err) { $("noteError").textContent = "메모 복구 실패 · 기록을 확인해 주세요"; }
+  });
+  function draftText(saving) {
+    var rest = [];
+    tx.lines.forEach(function(line) {
+      var text = line.text + line.comment;
+      if (line.saved || (saving && saving.has(line.index))) {
+        var pos = text.indexOf("//");
+        if (pos !== -1) rest.push(text.slice(pos));
+      } else rest.push(text);
+    });
+    return rest.join("\n");
+  }
+  function lockNote(locked) {
+    input.readOnly = locked;
+    ["noteSubmit","noteClose","noteResize","noteKeyboard","noteToggle"].forEach(function(id) { $(id).disabled = locked; });
+    panel.setAttribute("aria-busy",String(locked));
+  }
+  function finishSubmission() {
+    if (!tx) return;
+    tx = null;
+    lockNote(false);
+    paint();
+  }
+  function commitLines(lines) {
+    if (!lines.length) return "";
+    var next = stageNoteBatch(tx,lines);
+    if (!next) return "입력할 수 없어요. 수량과 최근 기록을 확인하세요.";
+    var indexes = lines.map(function(line) { return line.index; });
+    var after = draftText(new Set(indexes));
+    if (!saveDraft()) return "임시 저장할 수 없어 입력을 중단했어요. 저장 공간을 확인하세요.";
+    try {
+      sessionStorage.setItem(pendingKey,JSON.stringify({id:tx.id,indexes:indexes,after:after}));
+    } catch (err) { return "임시 저장 공간이 부족해 입력을 중단했어요."; }
+    if (!persist(next)) {
+      saveDraft();
+      return "저장하지 못했어요. 다른 탭의 변경 사항과 저장 공간을 확인하세요.";
+    }
+    lines.forEach(function(line) { line.saved = true; });
+    tx.saved += lines.length;
+    input.value = after;
+    saveDraft();
+    editingRow = null;
+    renderAll();
+    paint();
+    return "";
+  }
+  function openCorrections(pending) {
+    var current = tx;
+    var html = pending.map(function(line) {
+      return '<div class="noteFix" data-fix="'+line.index+'"><label>'+(line.index+1)+'번째 줄'+
+        '<input type="text" data-correction="'+line.index+'" value="'+esc(line.text)+'" autocomplete="off"></label>'+
+        '<div class="hint"></div><div class="noteOptions"></div></div>';
+    }).join("");
+    openModal('<h2>메모 확인</h2><div id="noteCorrections"><div class="noteBox">'+esc(tx.date)+
+      ' · '+tx.saved+'줄 저장됨 · '+pending.length+'줄 확인 필요<br>취소하면 저장한 줄은 유지되고 나머지는 메모장에 남아요.</div>'+
+      html+'<div id="noteFixError" role="alert"></div><div class="mrow">'+
+      '<button class="mbtn gho" id="noteCancel">취소</button><button class="mbtn pri" id="noteApply">확인 후 입력</button></div></div>');
+    var dialog = $("noteCorrections");
+    dialog.addEventListener("dismiss", finishSubmission);
+    function refresh() {
+      checkNoteLines(pending);
+      $("noteFixError").textContent = "";
+      pending.forEach(function(line) {
+        var p = line.parsed;
+        var row = dialog.querySelector('[data-fix="'+line.index+'"]');
+        var hint = row.querySelector(".hint"), options = row.querySelector(".noteOptions");
+        hint.textContent = p.message || "상품을 입력하세요.";
+        hint.classList.toggle("needsCheck", !noteReady(line));
+        options.replaceChildren();
+        if (p.checkName || p.replaceAt !== undefined) {
+          p.suggestions.filter(function(s) { return !p.checkName || s !== p.name; }).slice(0,3).forEach(function(suggestion) {
+            var b = document.createElement("button");
+            b.className = "sugPill";
+            b.textContent = suggestion;
+            b.onclick = function() {
+              var field = row.querySelector("input");
+              var at = p.checkName ? line.text.indexOf(p.name) : p.replaceAt;
+              var length = p.checkName ? p.name.length : p.replaceLength;
+              field.setRangeText(suggestion,at,at+length,"end");
+              field.dispatchEvent(new Event("input"));
+              field.focus();
+            };
+            options.appendChild(b);
+          });
+        }
+        if (p.checkName) {
+          var label = document.createElement("label"), box = document.createElement("input");
+          box.type = "checkbox";
+          box.dataset.acceptName = line.index;
+          box.checked = line.accepted === p.name;
+          box.onchange = function() {
+            line.accepted = box.checked ? p.name : null;
+            hint.classList.toggle("needsCheck", !noteReady(line));
+          };
+          label.append(box, "「"+p.name+"」 "+(p.existingName ? "기존" : "신규")+" 시청자로 입력");
+          options.appendChild(label);
+        }
+      });
+    }
+    pending.forEach(function(line) {
+      var field = dialog.querySelector('[data-correction="'+line.index+'"]');
+      field.oninput = function() {
+        line.text = field.value;
+        line.accepted = null;
+        input.value = draftText();
+        refresh();
+        if (!saveDraft()) $("noteFixError").textContent = $("noteError").textContent;
+      };
+    });
+    $("noteCancel").onclick = closeModal;
+    $("noteApply").onclick = function() {
+      if (tx !== current || this.disabled) return;
+      refresh();
+      var unresolved = pending.find(function(line) { return !noteReady(line); });
+      if (unresolved) {
+        $("noteFixError").textContent = (unresolved.index+1)+"번째 줄을 확인하세요.";
+        dialog.querySelector('[data-correction="'+unresolved.index+'"]').focus();
+        return;
+      }
+      this.disabled = true;
+      var error = commitLines(pending);
+      if (error) {
+        $("noteFixError").textContent = error;
+        this.disabled = false;
+        return;
+      }
+      closeModal();
+      input.focus({preventScroll:true});
+      toast("메모 "+current.saved+"줄 입력 완료",false);
+    };
+    refresh();
+    dialog.querySelector("[data-correction]").focus();
+  }
+  $("noteSubmit").onclick = function() {
+    if (tx || composing || panel.hidden || this.hidden) return;
+    if (storageBlocked || upgradeBlocked) {
+      $("noteError").textContent = "저장 중단 · 장부 상태를 확인하세요.";
+      return;
+    }
+    finish();
+    lockNote(true);
+    tx = {id:"N"+Date.now()+"_"+Math.random().toString(36).slice(2), time:Date.now(), date:todayStr(), saved:0};
+    tx.lines = input.value.split("\n").map(function(raw,index) {
+      var pos = raw.indexOf("//");
+      var text = pos < 0 ? raw : raw.slice(0,pos);
+      return {index:index, original:text, text:text, comment:pos < 0 ? "" : raw.slice(pos)};
+    });
+    checkNoteLines(tx.lines);
+    var rows = tx.lines.filter(function(line) { return line.parsed.status !== "empty"; });
+    var error = commitLines(rows.filter(noteReady));
+    if (error) {
+      finishSubmission();
+      $("noteError").textContent = error;
+      return;
+    }
+    var pending = rows.filter(function(line) {return !line.saved;});
+    if (pending.length) openCorrections(pending);
+    else {
+      finishSubmission();
+      input.focus({preventScroll:true});
+      if (rows.length) toast("메모 "+rows.length+"줄 입력 완료",false);
+    }
+  };
+  input.addEventListener("scroll", alignText);
+  input.addEventListener("selectionchange", previewLine);
+  input.addEventListener("click", previewLine);
+  input.addEventListener("keyup", previewLine);
+  window.addEventListener("notealiaseschange", function() { if (!panel.hidden) paint(); });
+  window.addEventListener("noteviewerschange", function() { if (!panel.hidden) paint(); });
+  paint();
+
+  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+  function layout(rect, resizing) {
+    var view = window.visualViewport;
+    var left = (view ? view.offsetLeft : 0) + 6, top = (view ? view.offsetTop : 0) + 6;
+    var right = left + Math.max(1, (view ? view.width : innerWidth) - 12);
+    var bottom = top + Math.max(1, (view ? view.height : innerHeight) - 12);
+    var w = clamp(rect.w, 220, right - (resizing ? rect.x : left));
+    var h = clamp(rect.h, 155, bottom - (resizing ? rect.y : top));
+    var x = clamp(rect.x, left, right - w), y = clamp(rect.y, top, bottom - h);
+    Object.assign(panel.style, {left:x+"px", top:y+"px", width:w+"px", height:h+"px"});
+    alignText();
+    return {x:x,y:y,w:w,h:h};
+  }
+  function fit() {
+    if (panel.hidden) return;
+    if (gesture) { gesture.needsFit = true; return; }
+    layout(preferred || {x:innerWidth - 415, y:toggle.getBoundingClientRect().bottom + 12, w:350, h:300});
+  }
+  function remember(rect) {
+    preferred = rect;
+    try { localStorage.setItem(rectKey, JSON.stringify(rect)); } catch (err) {}
+  }
+  window.addEventListener("resize", fit);
+  if (window.visualViewport) {
+    visualViewport.addEventListener("resize", fit);
+    visualViewport.addEventListener("scroll", fit);
+  }
+  function show(open) {
+    finish();
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) {
+      fit();
+      paint();
+      input.focus({preventScroll:true});
+      alignText();
+    } else toggle.focus({preventScroll:true});
+  }
+  toggle.onclick = function() { show(panel.hidden); };
+  $("noteClose").onclick = function() { show(false); };
+  panel.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) show(false);
+  });
+  function bounds() {
+    var r = panel.getBoundingClientRect();
+    return {x:r.left,y:r.top,w:r.width,h:r.height};
+  }
+  $("noteResize").onkeydown = function(e) {
+    if (!["ArrowLeft","ArrowRight","ArrowDown","ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    var r = bounds();
+    r.w += e.key === "ArrowLeft" ? -12 : e.key === "ArrowRight" ? 12 : 0;
+    r.h += e.key === "ArrowUp" ? -12 : e.key === "ArrowDown" ? 12 : 0;
+    remember(layout(r, true));
+  };
+  function begin() {
+    gesture.active = true;
+    panel.setPointerCapture(gesture.id);
+    panel.classList.toggle("moving", !gesture.resize);
+  }
+  function finish(e) {
+    if (!gesture || (e && e.pointerId !== undefined && e.pointerId !== gesture.id)) return;
+    clearTimeout(gesture.timer);
+    var g = gesture;
+    gesture = null;
+    if (g.active) {
+      panel.classList.remove("moving");
+      if (panel.hasPointerCapture(g.id)) panel.releasePointerCapture(g.id);
+      if (g.result) remember(g.result);
+    }
+    if (g.needsFit) fit();
+  }
+  panel.addEventListener("pointerdown", function(e) {
+    if (gesture || !e.isPrimary || e.button !== 0 || e.target.closest("#noteClose,#noteKeyboard,#noteSubmit")) return;
+    gesture = {id:e.pointerId, start:bounds(), x:e.clientX, y:e.clientY, resize:!!e.target.closest("#noteResize")};
+    if (e.target === input) {
+      gesture.timer = setTimeout(begin, 300);
+    } else {
+      e.preventDefault();
+      begin();
+    }
+  });
+  // Let ordinary swipes scroll, but keep the browser from stealing a held drag.
+  input.addEventListener("touchmove", function(e) {
+    if (gesture && gesture.active && e.cancelable) e.preventDefault();
+  }, {passive:false});
+  input.addEventListener("contextmenu", function(e) {
+    if (gesture && gesture.active) e.preventDefault();
+  });
+  window.addEventListener("pointermove", function(e) {
+    var g = gesture;
+    if (!g || g.id !== e.pointerId) return;
+    var dx = e.clientX-g.x, dy = e.clientY-g.y, r = g.start;
+    if (!g.active) {
+      if (Math.hypot(dx, dy) > 4) finish();
+      return;
+    }
+    e.preventDefault();
+    g.result = layout(g.resize ? {x:r.x,y:r.y,w:r.w+dx,h:r.h+dy} :
+      {x:r.x+dx,y:r.y+dy,w:r.w,h:r.h}, g.resize);
+  });
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+  window.addEventListener("blur", finish);
+  panel.addEventListener("lostpointercapture", function(e) { if (e.target === panel) finish(e); });
+})();
+
 /* ---------------- buttons ---------------- */
 $("addBtn").addEventListener("click", function () { topAction("add"); });
 $("delBtn").addEventListener("click", function () { topAction("del"); });
 
 /* ---------------- render all + init ---------------- */
-var recordOpenKey = LS_KEY + ".ui.recordOpen";
-function setRecordOpen(open) {
-  $("recordToggle").setAttribute("aria-expanded", String(open));
-  $("recordHint").textContent = open ? "접기" : "펼치기";
-  $("recordBody").hidden = !open;
-}
-$("recordToggle").addEventListener("click", function() {
-  setRecordOpen($("recordBody").hidden);
-  try { localStorage.setItem(recordOpenKey, String(!$("recordBody").hidden)); }
-  catch (err) { /* The panel still works when preference storage is unavailable. */ }
-});
-try { setRecordOpen(localStorage.getItem(recordOpenKey) === "true"); }
-catch (err) { setRecordOpen(false); }
+$("recordToggle").addEventListener("click", function() { openRecordForm(false); });
+$("recordClose").addEventListener("click", closeModal);
 function renderAll(flashName) {
   renderSummary();
   renderCards(flashName);
   renderLog();
 }
 loadState();
+window.dispatchEvent(new Event("noteloaded"));
 readHashUrl();
 $("verTag").textContent = "요모 기록부 v" + VERSION;
 renderChips();
