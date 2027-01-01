@@ -6,6 +6,10 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.6.1 시청자 상세 창을 선택한 카드 위치에서 확대하고 배경을 어둡고 흐리게 표시. 화면 가장자리에서는 위치를 보정.
+  v1.6.0 시청자 카드의 상품명과 수량을 정렬하고, 목록 위치를 유지하며 중앙에서 상세 창을 열고 닫도록 변경.
+  v1.5.5 상품 기록과 카테고리 관리 창의 배경에 일반 대화상자와 같은 반투명 음영 적용.
+  v1.5.4 보유 기간 통계를 30일·60일·90일 기준으로 구분하고 만료 임박, 만료 기준 도달, 획득일 확인을 표시.
   v1.5.3 메모장에서 음수 수량으로 차감. 날짜 없음부터 오래된 순으로 처리하며 부족한 줄은 확인 후 입력.
   v1.5.2 상단 설정 메뉴에 시트 가져오기·시트 연동·백업 모음.
   v1.5.1 메모장 옆 ＋ 버튼으로 상품 기록 창 열기. 기록 중에는 뒤의 장부를 완전히 가리고,
@@ -225,8 +229,41 @@
   #syncPill.wait{ background: #fbf0c9; color: #9a7d2e; }
   #syncPill.err { background: #fde3e9; color: var(--danger-deep); }
 
+  /* ---------- viewer detail ---------- */
+  html { scrollbar-gutter: stable; }
+  html.viewerActive { overflow: hidden; }
+  #viewerOverlay {
+    z-index: 59; background: rgba(37, 17, 35, .75);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  #viewerDetail {
+    position: absolute; width: min(460px, calc(100% - 20px));
+    padding: 0; overscroll-behavior: contain;
+  }
+  #viewerDetail header { display: flex; align-items: center; gap: 8px; padding: 16px;
+    background: white; border-bottom: 1px solid var(--line); }
+  #viewerDetail h2 { flex: 1; margin: 0; font-size: 23px; overflow-wrap: anywhere; }
+  #viewerDetail .viewerQty { margin-left: 8px; color: #855970; white-space: nowrap;
+    font: 700 14px "Noto Sans KR",sans-serif; }
+  #viewerDetail header button { border: none; background: #fff2f7; color: #79445e; border-radius: 50%;
+    width: 44px; height: 44px; font-size: 21px; }
+  #viewerDetail header button:hover { background: #fbe1ef; }
+  #viewerDetail .catGrid { grid-template-columns: minmax(0,1fr); margin: 0; padding: 14px; }
+  #viewerDetail .catBlock { min-width: 0; }
+  #viewerDetail #toast {
+    top: 4px; width: max-content; padding: 5px 12px; font-size: 14px;
+    gap: 8px; overflow-wrap: anywhere; pointer-events: none;
+  }
+  #viewerDetail #toast.show .undoBtn { pointer-events: auto; }
+  #viewerDetail .viewerQty { display: inline-block; max-width: 100%; white-space: normal; }
+  #viewerDetail .rows { overflow-wrap: anywhere; }
+  #viewerDetail .rows .q { width: 28%; }
+  #viewerDetail .editRow input { max-width: 100%; }
+  #viewerDetail .pmBtn.plus { color: #23664c; }
+  #viewerDetail .nodate { color: #815f71; }
+  #viewerDetail .catTag { max-width: 100%; }
+  #viewerStorage { color: var(--danger-deep); font-weight: 700; padding: 10px 14px; }
   /* ---------- prize entry dialog ---------- */
-  #ovl.recordMode { background: #f8edf4; }
   #ovl.recordMode .modal { max-width: 710px; }
   #recordStorage { padding: 10px; margin-bottom: 12px; border-radius: 10px; background: #fff0f3;
     color: #903348; font-size: 14px; font-weight: 700; position: sticky; top: 0; z-index: 1; }
@@ -349,7 +386,7 @@
     transform: translateY(-4px);
     box-shadow: 0 16px 30px rgba(214,150,180,.34), 0 0 0 3px rgba(233,139,179,.16);
   }
-  .vcard:not(.open):hover .vname { color: var(--accent-deep); }
+  #cardWall .vcard:not(.open):hover .vname { color: #951d53; }
   .vcard:not(.open):active { transform: translateY(-1px) scale(.99); }
   .vcard.open { grid-column: 1 / -1; cursor: default; }
   .vcard.flash { animation: flashcard 1.2s ease; }
@@ -362,8 +399,33 @@
   .vtotal { font-size: 12px; color: var(--ink-soft); font-weight: 700; margin-left: auto; }
   .vmenuBtn { border: none; background: transparent; color: var(--ink-soft); font-size: 16px; padding: 2px 6px; border-radius: 8px; }
   .vmenuBtn:hover { background: #fdeff5; }
-  .miniChips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 9px; }
-  .miniChip { border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 800; }
+  #cardWall .vcard:not(.open) .vname {
+    font-size: 22px; line-height: 1.3; letter-spacing: -.025em; color: #421631;
+    border-left: 4px solid #d54b82; padding-left: 8px; min-width: 0;
+  }
+  #cardWall .vcard:not(.open) .vtotal { font-weight: 500; padding: 4px 7px; }
+  #cardWall .vcard { container-type: inline-size; }
+  #cardWall .miniChips {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 20px; margin-top: 8px; border-top: 1px solid #f2e5ec; padding-top: 10px;
+  }
+  #cardWall .miniChip {
+    display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 98px;
+    font-size: 14px; font-weight: 500; line-height: 1.45; color: #55464e;
+  }
+  #cardWall .miniChip::before {
+    content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dot); filter: saturate(1.4) brightness(.91);
+  }
+  #cardWall .miniChip span { min-width: 0; }
+  @container (max-width: 218px) {
+    #cardWall .miniChips { column-gap: 14px; }
+    #cardWall .miniChip { gap: 4px; font-size: 13px; }
+  }
+  #cardWall .miniChip b {
+    margin-left: auto; color: #30212b; font-size: 16px; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
 
   /* 펼친 카드 안에서 카테고리 블록을 좁은 열로 배치 — 표가 화면 전체 폭으로
      늘어나 시선이 멀리 이동하는 문제 방지. auto-fill이라 항목이 하나여도 한 열 폭 유지. */
@@ -516,6 +578,22 @@
   .vacationRow span { margin-right: auto; }
   #vacationError { color: var(--danger-deep); font-size: 13px; margin-top: 8px; }
   .ageTable td { white-space: nowrap; }
+  .ageBand {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 4px 10px; margin-top: 7px; padding: 8px 12px; border-radius: 13px;
+    border: 1px solid var(--line); color: #594052; font-weight: 700; font-size: 15px;
+    background: #fffafd; overflow-wrap: anywhere;
+  }
+  .ageBand small { display: block; font-size: 13px; color: inherit; font-weight: 700; }
+  .ageBand .mbtn, .ageBand .ageQty {
+    margin-left: auto; max-width: 100%; padding: 8px 12px; font: inherit;
+    color: inherit; background: #fff; border: 1px solid; border-radius: 12px;
+  }
+  .ageBand .mbtn { min-height: 44px; }
+  .ageBand .mbtn:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  .ageBand .mbtn:disabled { cursor: default; border-style: dashed; }
+  .ageBand.ageWarn { color: #714700; background: #fff2ae; border-color: #dfb12b; font-size: 17px; font-weight: 800; }
+  .ageBand.ageAlert { color: #b3152a; background: #ffedf0; border-color: #ef9da7; font-size: 20px; font-weight: 900; }
   .modal h2 { font-family: "Jua", sans-serif; font-weight: 400; font-size: 21px; margin-bottom: 12px; }
   .modal .mrow { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
   .mbtn { border: none; border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 800; }
@@ -768,11 +846,22 @@
 
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button class="undoBtn" id="toastUndo">되돌리기</button><span class="bar"><i id="toastBar"></i></span></div>
 
+<div class="overlay" id="viewerOverlay">
+  <section class="modal" id="viewerDetail" role="dialog" aria-modal="true" aria-labelledby="viewerTitle" tabindex="-1">
+    <header>
+      <h2 id="viewerTitle"></h2>
+      <button class="vmenuBtn" id="viewerManage" aria-haspopup="dialog" title="이름 변경 / 병합 / 삭제">⚙</button>
+      <button id="viewerClose" aria-label="시청자 상세 닫기">×</button>
+    </header>
+    <div id="viewerStorage" role="alert" hidden></div>
+    <div id="viewerItems"></div>
+  </section>
+</div>
 <div class="overlay" id="ovl"><div class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1"></div></div>
 
 <script>
 "use strict";
-var VERSION = "1.5.3";
+var VERSION = "1.6.1";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -880,6 +969,8 @@ var backupPrefix = LS_KEY + ".backup.", lastRaw = null, storageBlocked = false;
 function warnStorage(msg) {
   $("storageNote").textContent = msg;
   $("storageNote").hidden = !msg;
+  $("viewerStorage").textContent = msg;
+  $("viewerStorage").hidden = !msg;
   if ($("recordStorage")) {
     $("recordStorage").textContent = msg;
     $("recordStorage").hidden = !msg;
@@ -1432,6 +1523,11 @@ function toast(msg, undoable, isErr) {
   toastTimer = setTimeout(function () { t.classList.remove("show"); }, undoable ? UNDO_MS : 4000);
 }
 $("toastUndo").addEventListener("click", function () {
+  if (editingRow) {
+    $("edQ").focus();
+    $("toastMsg").textContent = "먼저 수정 중인 항목을 저장하거나 취소하세요.";
+    return;
+  }
   $("toast").classList.remove("show");
   if (lastUndoId) revertEntry(lastUndoId);
 });
@@ -1617,7 +1713,17 @@ function renderSummary() {
   $("filterLabel").hidden = !any;
 }
 
-var ageLabels = ["0–6일","7–29일","30–89일","90일 이상","날짜 없음","미래 날짜"];
+var ageLabels = ["0–30일","31–60일","61–89일","90일 이상","날짜 없음","미래 날짜"];
+var ageCues = ["","","만료 임박","만료 기준 도달","획득일 확인 필요",""];
+function ageBand(rows, i, detail) {
+  var total = rows.reduce(function(sum,r) { return sum+r.qty; },0);
+  var tone = i === 2 ? " ageWarn" : i === 3 || i === 4 ? " ageAlert" : "";
+  var title = ageLabels[i] + (ageCues[i] ? " · "+ageCues[i] : "");
+  var label = "<span>"+ageLabels[i]+(ageCues[i] ? "<small>"+ageCues[i]+"</small>" : "")+"</span>";
+  if (detail) return '<h3 class="ageBand'+tone+'">'+label+'<span class="ageQty">'+total+'개</span></h3>';
+  return '<div class="snapshot ageBand'+tone+'">'+label+'<button class="mbtn" data-age="'+i+'" aria-label="'+title+' 상세 '+total+'개" '+
+    (total ? "" : "disabled")+'>'+total+'개'+(total ? " ›" : "")+'</button></div>';
+}
 function calendarDay(date) {
   var parts = date.split("-").map(Number);
   var result = new Date(0);
@@ -1652,7 +1758,7 @@ function agingRows() {
           });
           days -= excluded;
         }
-        var index = !row.d ? 4 : days < 0 ? 5 : days < 7 ? 0 : days < 30 ? 1 : days < 90 ? 2 : 3;
+        var index = !row.d ? 4 : days < 0 ? 5 : days <= 30 ? 0 : days <= 60 ? 1 : days < 90 ? 2 : 3;
         groups[index].push({name:name,category:cat.name,date:row.d,qty:row.q,days:days,excluded:excluded});
       });
     });
@@ -1666,12 +1772,9 @@ function openAging(index) {
   if (index === undefined) {
     html += '<div class="snapshot"><span>방송자 휴가 · '+state.vacations.length+'건</span>' +
       '<button id="vacationOpen" class="mbtn gho">휴가 관리</button></div>';
-    html += groups.map(function(rows,i) {
-      var total = rows.reduce(function(sum,r) { return sum+r.qty; },0);
-      return '<div class="snapshot"><span>'+ageLabels[i]+'</span><button class="mbtn gho" data-age="'+i+'" aria-label="'+ageLabels[i]+' 상세 '+total+'개" '+(total?'':'disabled')+'>'+total+'개 ›</button></div>';
-    }).join("");
+    html += groups.map(function(rows,i) { return ageBand(rows,i,false); }).join("");
   } else {
-    html += '<h3>'+ageLabels[index]+'</h3><div class="prevWrap"><table class="prevTable ageTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>획득일</th><th>수량</th><th>보유 기간</th><th>제외한 휴가</th></tr></thead><tbody>'+
+    html += ageBand(groups[index], index, true)+'<div class="prevWrap"><table class="prevTable ageTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>획득일</th><th>수량</th><th>보유 기간</th><th>제외한 휴가</th></tr></thead><tbody>'+
       groups[index].sort(function(a,b){return (a.date||"").localeCompare(b.date||"");}).map(function(r){
         return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.date||"날짜 없음")+'</td><td>'+r.qty+'</td>'+
           (index < 4 ? '<td>'+r.days+'일</td><td>'+r.excluded+'일</td>' : '<td>—</td><td>—</td>')+'</tr>';
@@ -1788,105 +1891,178 @@ $("resetFilters").addEventListener("click", function() {
 function renderCards(flashName) {
   window.dispatchEvent(new Event("noteviewerschange"));
   var names = viewerNames(), wall = $("cardWall");
-  /*펼친 카드는 항상 맨 위로, 나머지는 가나다순 유지 */
-  if (expanded && state.viewers[expanded]) {
-    names = [expanded].concat(names.filter(function (n) { return n !== expanded; }));
-  }
-  var h = "";
-  names.forEach(function (v) {
-    var open = expanded === v;
-    var inner = '<div class="cardHeading"><button class="vhead" aria-expanded="' + open + '"><span class="vname">' + esc(v) + "</span>" +
-      '<span class="vtotal">총 ' + viewerTotal(v) + '개 <span aria-hidden="true">' + (open ? "▲" : "▼") + "</span></span></button>" +
-      (open ? '<button class="vmenuBtn" data-vm="' + esc(v) + '" aria-label="' + esc(v) + ' 시청자 관리" title="이름변경/병합/삭제">⚙</button>' : "") + "</div>";
-    if (!open) {
-      inner += '<div class="miniChips">';
-      state.categories.forEach(function (c) {
-        var n = catCount(v, c.id);
-        if (!n) return;
-        var p = palOf(c);
-        inner += '<span class="miniChip" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + " ×" + n + "</span>";
-      });
-      inner += "</div>";
-    } else {
-      inner += '<div class="catGrid">';
-      state.categories.forEach(function (c) {
-        var arr = (state.viewers[v] || {})[c.id];
-        if (!arr || !arr.length) return;
-        var p = palOf(c);
-        inner += '<div class="catBlock"><div class="catBlockHead">' +
-          '<span class="catTag" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + "</span>" +
-          '<div class="catBtns">' +
-          '<button class="pmBtn plus" data-pm="add" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 추가" title="오늘 날짜로 +1">＋</button>' +
-          '<button class="pmBtn minus" data-pm="del" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 차감" title="오래된 것부터 −1">−</button>' +
-          "</div></div>";
-        inner += '<table class="rows">';
-        arr.forEach(function (r, ri) {
-          var isEd = editingRow && editingRow.v === v && editingRow.c === c.id && editingRow.i === ri;
-          if (isEd) {
-            inner += '<tr class="editRow"><td colspan="3">' +
-              '수량 <input type="number" min="0" id="edQ" value="' + r.q + '"> ' +
-              '<label><input type="checkbox" id="edNoDate"' + (r.d ? "" : " checked") + "> 날짜 없음</label> " +
-              '<input type="date" id="edD" value="' + (r.d || todayStr()) + '"' + (r.d ? "" : " disabled") + "> " +
-              '<button class="sv" id="edSave">저장</button> <button class="cx" id="edCancel">취소</button>' +
-              '<div style="font-size:11.5px;color:#b08a5a;margin-top:4px;">수량 0 = 이 줄 삭제</div></td></tr>';
-          } else {
-            inner += '<tr><td class="q">×' + r.q + '</td><td class="d' + (r.d ? "" : " nodate") + '">' + fmtDate(r.d) + "</td>" +
-              '<td style="width:40px;"><button class="rowEdit" data-ec="' + c.id + '" data-ei="' + ri + '" title="수정">✏</button></td></tr>';
-          }
-        });
-        inner += "</table></div>";
-      });
-      inner += "</div>";
-    }
-    h += '<div class="vcard' + (open ? " open" : "") + (flashName === v ? " flash" : "") + '" data-card="' + esc(v) + '">' + inner + "</div>";
-  });
-  wall.innerHTML = h;
+  wall.innerHTML = names.map(function(v) {
+    var chips = state.categories.map(function(c) {
+      var n = catCount(v,c.id);
+      if (!n) return "";
+      return '<span class="miniChip" style="--dot:'+palOf(c).bg+'"><span>'+esc(c.name)+'</span><b>'+n+'</b></span>';
+    }).join("");
+    return '<div class="vcard'+(flashName===v ? " flash" : "")+'" data-card="'+esc(v)+'">'+
+      '<div class="cardHeading"><button class="vhead" aria-haspopup="dialog" aria-controls="viewerDetail">'+
+      '<span class="vname">'+esc(v)+'</span><span class="vtotal">총 '+viewerTotal(v)+'개</span></button></div>'+
+      '<div class="miniChips">'+chips+'</div></div>';
+  }).join("");
   filterCards();
-  if (flashName || expanded) {
-    var el = wall.querySelector('.vcard.open');
-    if (el && expanded && justExpanded) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      justExpanded = false;
-    }
+  if ($("viewerOverlay").classList.contains("show")) {
+    if (expanded && state.viewers[expanded]) renderViewer();
+    else finishViewer();
   }
 }
-var justExpanded = false;
-function focusViewer(name) {
-  var card = Array.from($("cardWall").children).find(function(node) {
+function viewerCard(name) {
+  return Array.from($("cardWall").children).find(function(node) {
     return !node.hidden && node.dataset.card === name;
   });
-  if (card) card.querySelector(".vhead").focus({preventScroll:true});
-  else $("viewerSearch").focus();
 }
-$("cardWall").addEventListener("click", function (ev) {
-  var pm = ev.target.closest("[data-pm]");
-  if (pm) {
-    var v = pm.getAttribute("data-v"), c = pm.getAttribute("data-c");
-    editingRow = null;
-    if (pm.getAttribute("data-pm") === "add") doAdd(v, c, todayStr()); else doDel(v, c);
-    return;
+function focusViewer(name) {
+  var card = viewerCard(name);
+  (card ? card.querySelector(".vhead") : $("viewerSearch")).focus({preventScroll:true});
+}
+var viewerOrigin = null, viewerFlight = null, viewerClosing = false;
+// Keep the opening point through edits, even if the viewer is renamed or the
+// list reflows. Only revisit the source card on a viewport resize.
+function positionViewer() {
+  if (!viewerOrigin || viewerClosing) return;
+  var box = $("viewerDetail"), overlay = $("viewerOverlay"), a = viewerOrigin.rect;
+  var viewport = window.visualViewport;
+  var x = viewport ? viewport.offsetLeft : 0, y = viewport ? viewport.offsetTop : 0;
+  var width = Math.min(overlay.clientWidth, viewport ? viewport.width : Infinity);
+  var height = Math.min(overlay.clientHeight, viewport ? viewport.height : Infinity);
+  box.style.maxHeight = Math.max(0,Math.min(overlay.clientHeight*.86,height-20))+"px";
+  box.style.maxWidth = Math.max(0,width-20)+"px";
+  function fit(center, size, start, limit) {
+    return Math.max(start+10, Math.min(center-size/2, start+limit-size-10))+"px";
   }
-  var er = ev.target.closest("[data-ec]");
-  if (er) {
-    var erCard = er.closest("[data-card]");
-    editingRow = { v: erCard.getAttribute("data-card"), c: er.getAttribute("data-ec"), i: parseInt(er.getAttribute("data-ei"), 10) };
-    renderCards();
-    bindRowEditor();
-    return;
+  box.style.left = fit(a.left+a.width/2, box.offsetWidth, x, width);
+  box.style.top = fit(a.top+a.height/2, box.offsetHeight, y, height);
+}
+function resizeViewer() {
+  if (!viewerOrigin || viewerClosing) return;
+  var card = viewerCard(viewerOrigin.name);
+  if (card) viewerOrigin.rect = card.getBoundingClientRect();
+  positionViewer();
+}
+window.addEventListener("resize", resizeViewer);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize",positionViewer);
+  window.visualViewport.addEventListener("scroll",positionViewer);
+}
+if (window.ResizeObserver) new ResizeObserver(positionViewer).observe($("viewerDetail"));
+function animateViewer(reverse) {
+  var box = $("viewerDetail");
+  if (viewerFlight) viewerFlight.cancel();
+  viewerFlight = null;
+  if (!box.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var a = viewerOrigin.rect, b = box.getBoundingClientRect();
+  if (!a.width || !b.width || a.bottom < 0 || a.top > window.innerHeight) return;
+  var dx = a.left-b.left+(a.width-b.width)/2, dy = a.top-b.top+(a.height-b.height)/2;
+  viewerFlight = box.animate([
+    { transform:"translate("+dx+"px,"+dy+"px) scale("+a.width/b.width+","+a.height/b.height+")", opacity:.45 },
+    { transform:"none", opacity:1 }
+  ], {duration:220,easing:"ease-in-out",direction:reverse ? "reverse" : "normal"});
+  return viewerFlight;
+}
+function finishViewer() {
+  if (viewerFlight) { viewerFlight.onfinish = null; viewerFlight.cancel(); viewerFlight = null; }
+  var target = expanded || viewerOrigin.name;
+  expanded = editingRow = null;
+  viewerClosing = false;
+  $("viewerOverlay").classList.remove("show");
+  $("viewerOverlay").inert = false;
+  $("ovl").before($("toast"));
+  $("viewerItems").replaceChildren();
+  document.documentElement.classList.remove("viewerActive");
+  window.scrollTo({left:viewerOrigin.x,top:viewerOrigin.y,behavior:"instant"});
+  viewerOrigin = null;
+  if (!$("ovl").classList.contains("show")) {
+    $("appSurface").inert = false;
+    focusViewer(target);
   }
-  var vm = ev.target.closest("[data-vm]");
-  if (vm) { openViewerMenu(vm.getAttribute("data-vm")); return; }
-  if (ev.target.closest(".editRow")) return;
+}
+function closeViewer() {
+  if (!viewerOrigin || viewerClosing) return;
+  viewerClosing = true;
+  $("viewerOverlay").inert = true;
+  var flight = animateViewer(true);
+  if (flight) flight.onfinish = finishViewer;
+  else finishViewer();
+}
+$("viewerClose").onclick = closeViewer;
+$("viewerOverlay").onclick = function(ev) { if (ev.target === this) closeViewer(); };
+$("cardWall").addEventListener("click", function(ev) {
   var card = ev.target.closest("[data-card]");
-  if (!card) return;
-  var name = card.getAttribute("data-card");
-  if (expanded === name) {
-    if (ev.target.closest(".vhead")) { expanded = null; editingRow = null; renderCards(); focusViewer(name); }
-    return;
+  if (!card || viewerOrigin || $("ledgerMain").inert) return;
+  expanded = card.dataset.card;
+  viewerOrigin = {name:expanded, rect:card.getBoundingClientRect(), x:window.scrollX, y:window.scrollY};
+  document.documentElement.classList.add("viewerActive");
+  $("appSurface").inert = true;
+  $("viewerOverlay").classList.add("show");
+  $("viewerDetail").appendChild($("toast"));
+  renderViewer();
+  $("viewerDetail").scrollTop = 0;
+  $("viewerDetail").focus({preventScroll:true});
+  animateViewer(false);
+});
+function renderViewer() {
+  var v = expanded;
+  var box = $("viewerDetail"), scroll = box.scrollTop, active = document.activeElement;
+  $("viewerTitle").innerHTML = esc(v)+'<span class="viewerQty">총 '+viewerTotal(v)+'개</span>';
+  $("viewerManage").dataset.vm = v;
+  $("viewerManage").setAttribute("aria-label", v+" 시청자 관리");
+  var inner = '<div class="catGrid">';
+  state.categories.forEach(function (c) {
+    var arr = (state.viewers[v] || {})[c.id];
+    if (!arr || !arr.length) return;
+    var p = palOf(c);
+    inner += '<div class="catBlock"><div class="catBlockHead">' +
+      '<span class="catTag" style="background:' + p.bg + ";color:" + p.tx + '">' + esc(c.name) + "</span>" +
+      '<div class="catBtns">' +
+      '<button class="pmBtn plus" data-pm="add" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 추가" title="오늘 날짜로 +1">＋</button>' +
+      '<button class="pmBtn minus" data-pm="del" data-v="' + esc(v) + '" data-c="' + c.id + '" aria-label="' + esc(c.name) + ' 1개 차감" title="오래된 것부터 −1">−</button>' +
+      "</div></div>";
+    inner += '<table class="rows">';
+    arr.forEach(function (r, ri) {
+      var isEd = editingRow && editingRow.v === v && editingRow.c === c.id && editingRow.i === ri;
+      if (isEd) {
+        inner += '<tr class="editRow"><td colspan="3">' +
+          '수량 <input aria-label="수량" type="number" min="0" id="edQ" value="' + r.q + '"> ' +
+          '<label><input type="checkbox" id="edNoDate"' + (r.d ? "" : " checked") + "> 날짜 없음</label> " +
+          '<input type="date" aria-label="획득일" id="edD" value="' + (r.d || todayStr()) + '"' + (r.d ? "" : " disabled") + "> " +
+          '<button class="sv" id="edSave">저장</button> <button class="cx" id="edCancel">취소</button>' +
+          '<div style="font-size:11.5px;color:#b08a5a;margin-top:4px;">수량 0 = 이 줄 삭제</div></td></tr>';
+      } else {
+        inner += '<tr><td class="q">×' + r.q + '</td><td class="d' + (r.d ? "" : " nodate") + '">' + fmtDate(r.d) + "</td>" +
+          '<td style="width:40px;"><button class="rowEdit" data-ec="' + c.id + '" data-ei="' + ri + '" aria-label="' + esc(c.name) + ' ' + fmtDate(r.d) + ' 수정" title="수정">✏</button></td></tr>';
+      }
+    });
+    inner += "</table></div>";
+  });
+  inner += "</div>";
+  $("viewerItems").innerHTML = inner;
+  positionViewer();
+  box.scrollTop = scroll;
+  if (editingRow && !$("edQ")) editingRow = null;
+  if (editingRow) {
+    bindRowEditor();
+    $("edQ").focus();
+  } else if (!active.isConnected && !box.inert && !$("ovl").classList.contains("show")) {
+    var btn = active.dataset.pm && box.querySelector('[data-pm="'+active.dataset.pm+'"][data-c="'+active.dataset.c+'"]');
+    (btn || box).focus({preventScroll:true});
   }
-  expanded = name; editingRow = null; justExpanded = true;
-  renderCards();
-  focusViewer(name);
+}
+$("viewerDetail").addEventListener("click", function(ev) {
+  if (!expanded || viewerClosing) return;
+  if (ev.target.closest("[data-vm]")) { openViewerMenu(expanded); return; }
+  var pm = ev.target.closest("[data-pm]"), er = ev.target.closest("[data-ec]");
+  if (editingRow && (pm || er)) {
+    toast("먼저 수정 중인 항목을 저장하거나 취소하세요.", false, true);
+    $("edQ").focus();
+  } else if (pm) {
+    if (pm.dataset.pm === "add") doAdd(expanded,pm.dataset.c,todayStr());
+    else doDel(expanded,pm.dataset.c);
+  } else if (er) {
+    editingRow = {v:expanded,c:er.dataset.ec,i:Number(er.dataset.ei)};
+    renderViewer();
+  }
 });
 function bindRowEditor() {
   var nd = $("edNoDate"), dd = $("edD");
@@ -1910,13 +2086,14 @@ function saveRowEdit() {
   if (!/^\d+$/.test(raw) || !fitsLedger(nq, oq)) return quantityError();
   if (!validDate(nd)) { toast("날짜를 확인해 주세요.", false, true); return; }
   if (nq === oq && nd === od) { editingRow = null; renderCards(); return; }
+  var previous = JSON.stringify(state);
   var sourcePreviousId = arr[i].editId;
   var dest = nd !== od && rowAt(v, cid, nd);
   arr[i].q = nq; arr[i].d = nd;
   state.viewers[v][cid] = normalize(arr);
   if (!state.viewers[v][cid].length) delete state.viewers[v][cid];
   var gone = viewerTotal(v) === 0;
-  if (gone) { delete state.viewers[v]; if (expanded === v) expanded = null; }
+  if (gone) delete state.viewers[v];
   var e = pushLog({ type: "edit", v: v, cat: cid, oq: oq, od: od, nq: nq, nd: nd, cn: catById(cid).name });
   if (sourcePreviousId) e.sourcePreviousId = sourcePreviousId;
   if (nq > 0) {
@@ -1925,9 +2102,10 @@ function saveRowEdit() {
     e.destTotal = saved.q;
     saved.editId = e.id;
   }
+  if (!commitManual(previous)) return;
   lastUndoId = e.id;
   editingRow = null;
-  persist(); renderAll(gone ? null : v);
+  renderAll(gone ? null : v);
   toast(esc(v) + " 항목 수정됨" + (gone ? " · 카드 제거" : ""), true);
 }
 
@@ -2278,6 +2456,10 @@ function openModal(html) {
   }
   $("ovl").classList.add("show");
   $("appSurface").inert = true;
+  if (viewerOrigin) {
+    $("viewerOverlay").inert = true;
+    $("ovl").before($("toast"));
+  }
   $("toastUndo").disabled = true;
   box.scrollTop = 0;
   box.focus({preventScroll:true});
@@ -2299,8 +2481,14 @@ function closeModal() {
   dialogTrigger = null;
   $("ovl").classList.remove("show");
   $("modalBox").innerHTML = "";
-  $("appSurface").inert = false;
   $("toastUndo").disabled = false;
+  if (viewerOrigin) {
+    $("viewerOverlay").inert = false;
+    $("viewerDetail").appendChild($("toast"));
+    $("viewerManage").focus({preventScroll:true});
+    return;
+  }
+  $("appSurface").inert = false;
   if (trigger && trigger.dataset.vm && !trigger.isConnected) {
     focusViewer(expanded || trigger.dataset.vm);
     return;
@@ -2311,10 +2499,11 @@ function closeModal() {
 }
 $("ovl").addEventListener("click", function (ev) { if (ev.target === this) closeModal(); });
 document.addEventListener("keydown", function (ev) {
-  if (!$("ovl").classList.contains("show") || ev.isComposing || ev.keyCode === 229) return;
-  if (ev.key === "Escape") { ev.preventDefault(); closeModal(); return; }
+  var nested = $("ovl").classList.contains("show");
+  if ((!nested && !viewerOrigin) || ev.isComposing || ev.keyCode === 229) return;
+  if (ev.key === "Escape") { ev.preventDefault(); if (nested) closeModal(); else closeViewer(); return; }
   if (ev.key !== "Tab") return;
-  var box = $("modalBox");
+  var box = nested ? $("modalBox") : $("viewerDetail");
   var items = Array.from(box.querySelectorAll("button,input,select,textarea,summary,a[href],[tabindex]"))
     .filter(function(el) { return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length &&
       getComputedStyle(el).visibility === "visible"; });
@@ -2345,16 +2534,23 @@ function openViewerMenu(v) {
     '<div class="mrow"><button class="mbtn gho" id="mClose">닫기</button></div>'
   );
   $("mClose").addEventListener("click", closeModal);
+  if (editingRow) {
+    $("rnBtn").disabled = $("mgBtn").disabled = $("vdBtn").disabled = true;
+    $("mClose").textContent = "수정 중인 항목으로 돌아가기";
+    $("modalTitle").insertAdjacentHTML("afterend", '<div class="hint">먼저 상세 창에서 수정 중인 항목을 저장하거나 취소하세요.</div>');
+  }
   $("rnBtn").addEventListener("click", function () {
     var to = $("rnInput").value.trim();
     if (!to || to === v) return;
     if (state.viewers[to]) { toast("「" + esc(to) + "」 이미 있어요 — 병합을 사용하세요", false, true); return; }
     function rename() {
+      var previous = JSON.stringify(state);
       state.viewers[to] = state.viewers[v];
       delete state.viewers[v];
-      if (expanded === v) expanded = to;
       pushLog({ type: "rename", from: v, to: to });
-      persist(); renderAll(to); closeModal();
+      if (!commitManual(previous)) { closeModal(); return; }
+      if (expanded === v) expanded = to;
+      renderAll(to); closeModal();
       toast("이름 변경: " + esc(v) + " → <b>" + esc(to) + "</b>", false);
     }
     var matches = similarNames(to, v);
@@ -2369,25 +2565,29 @@ function openViewerMenu(v) {
     if (!to) return;
     var n = viewerTotal(v);
     confirmModal("병합할까요?", "「" + esc(v) + "」의 " + n + "개 항목을 「" + esc(to) + "」에게 옮기고 「" + esc(v) + "」 카드는 삭제돼요.", "병합", function () {
+      var previous = JSON.stringify(state);
       var src = state.viewers[v] || {};
       if (!fitsLedger(0, 0)) return quantityError();
       for (var cid in src) {
         src[cid].forEach(function (r) { appendCheckedItem(to, cid, r.d, r.q); });
       }
       delete state.viewers[v];
-      if (expanded === v) expanded = to;
       pushLog({ type: "merge", from: v, to: to, n: n });
-      persist(); renderAll(to); closeModal();
+      if (!commitManual(previous)) { closeModal(); return; }
+      if (expanded === v) expanded = to;
+      renderAll(to); closeModal();
       toast("병합 완료: " + esc(v) + " → <b>" + esc(to) + "</b>", false);
     });
   });
   $("vdBtn").addEventListener("click", function () {
     var n = viewerTotal(v);
     confirmModal("정말 삭제할까요?", "「" + esc(v) + "」와 " + n + "개 항목이 모두 삭제돼요. 되돌릴 수 없어요!", "삭제", function () {
+      var previous = JSON.stringify(state);
       delete state.viewers[v];
-      if (expanded === v) expanded = null;
       pushLog({ type: "vdel", v: v, n: n });
-      persist(); renderAll(); closeModal();
+      if (!commitManual(previous)) { closeModal(); return; }
+      if (expanded === v) expanded = null;
+      renderAll(); closeModal();
       toast("「" + esc(v) + "」 삭제됨", false);
     }, true);
   });
