@@ -6,6 +6,7 @@
   localStorage 기본 저장 + Google Sheets(Apps Script) 동기화 + JSON 백업.
 
   VERSION CHANGELOG
+  v1.5.3 메모장에서 음수 수량으로 차감. 날짜 없음부터 오래된 순으로 처리하며 부족한 줄은 확인 후 입력.
   v1.5.2 상단 설정 메뉴에 시트 가져오기·시트 연동·백업 모음.
   v1.5.1 메모장 옆 ＋ 버튼으로 상품 기록 창 열기. 기록 중에는 뒤의 장부를 완전히 가리고,
     창을 닫거나 카테고리 관리로 이동해도 입력값을 유지.
@@ -771,7 +772,7 @@
 
 <script>
 "use strict";
-var VERSION = "1.5.2";
+var VERSION = "1.5.3";
 var LS_KEY = "prizeLedger.v1";
 var UNDO_MS = 15000;
 
@@ -957,7 +958,7 @@ function validLedger(s) {
         (e.destTotal === undefined || (countOK(e.destTotal) && e.destTotal >= e.nq));
       case "import": return countOK(e.nV) && countOK(e.nI) && (e.skip === undefined || countOK(e.skip));
       case "noteBatch": {
-        var indexes = new Set(), markers = new Set(), sum = 0;
+        var indexes = new Set(), markers = new Set(), sum = 0, deducted = 0;
         return e.d !== null && validDate(e.d) && Array.isArray(e.lines) && e.lines.length > 0 &&
           e.lines.every(function(line) {
             if (!record(line) || !countOK(line.index) || indexes.has(line.index) || !validName(line.v) ||
@@ -966,20 +967,22 @@ function validLedger(s) {
             indexes.add(line.index);
             return line.items.every(function(item) {
               if (!record(item) || !categoryId(item.id) || typeof item.cn !== "string" ||
-                  !countOK(item.qty) || !item.qty || !countOK(item.before) || !countOK(item.after) ||
+                  !Number.isSafeInteger(item.qty) || !item.qty || !countOK(item.before) || !countOK(item.after) ||
                   item.before + item.qty !== item.after || !idOK(item.marker) || markers.has(item.marker) ||
                   (item.v !== undefined && !validName(item.v)) ||
-                  (item.d !== undefined && (!item.d || !validDate(item.d))) ||
+                  (item.qty < 0 ? (!validDate(item.d) || item.deleted || item.initial) :
+                    item.d !== undefined && (!item.d || !validDate(item.d))) ||
                   (item.deleted !== undefined && typeof item.deleted !== "boolean") ||
                   (item.initial !== undefined && (!record(item.initial) || !validName(item.initial.v) ||
                     !categoryId(item.initial.id) || !countOK(item.initial.qty) || !item.initial.qty ||
                     !item.initial.d || !validDate(item.initial.d))) ||
                   (item.previousId !== undefined && !idOK(item.previousId))) return false;
               markers.add(item.marker);
-              if (!item.deleted) sum += item.qty;
-              return countOK(sum);
+              if (item.qty < 0) deducted -= item.qty;
+              else if (!item.deleted) sum += item.qty;
+              return countOK(sum) && countOK(deducted);
             });
-          }) && sum === e.nI;
+          }) && sum === e.nI && (e.nD === undefined ? 0 : e.nD) === deducted;
       }
       case "rename": case "merge": return validName(e.from) && validName(e.to) && (e.type === "rename" || countOK(e.n));
       case "vdel": return validName(e.v) && countOK(e.n);
@@ -1313,9 +1316,9 @@ function logText(e) {
     case "del":    return e.v + " · " + cn + " −1 (" + fmtDate(e.d) + ")" + (e.gone ? " · 카드 제거" : "");
     case "edit":   return e.v + " · " + cn + " 수정 ×" + e.oq + " " + fmtDate(e.od) + " → ×" + e.nq + " " + fmtDate(e.nd);
     case "import": return "시트 가져오기 · " + e.nV + "명 " + e.nI + "개" + (e.skip ? " (기타 " + e.skip + "개 제외)" : "");
-    case "noteBatch": return "메모 입력 · " + (e.nI ? e.lines.filter(function(line) {
+    case "noteBatch": return "메모 입력 · " + (e.nI || e.nD ? e.lines.filter(function(line) {
       return line.items.some(function(item) { return !item.deleted; });
-    }).length + "줄 · " + e.nI + "개" : "전체 삭제") + " (" + fmtDate(e.d) + ")" + (e.editedAt ? " · 수정됨" : "");
+    }).length + "줄 · " + batchAmounts(e) : "전체 삭제") + " (" + fmtDate(e.d) + ")" + (e.editedAt ? " · 수정됨" : "");
     case "rename": return "이름 변경 · " + e.from + " → " + e.to;
     case "merge":  return "병합 · " + e.from + " → " + e.to + " (" + e.n + "개)";
     case "vdel":   return "시청자 삭제 · " + e.v + " (" + e.n + "개)";
@@ -1344,7 +1347,7 @@ function matchesEdit(e, row, index) {
     }
     if (later.type === "import" && e.nd === null) return true;
     if (later.type === "noteBatch") return later.lines.some(function(line) {
-      return line.items.some(function(item) { return (item.v || line.v) === e.v && (item.d || later.d) === e.nd && item.id === e.cat; });
+      return line.items.some(function(item) { return (item.v || line.v) === e.v && (item.d === undefined ? later.d : item.d) === e.nd && item.id === e.cat; });
     });
     if (later.from === e.v || later.to === e.v) return true;
     if (later.v !== e.v) return false;
@@ -1929,6 +1932,9 @@ function saveRowEdit() {
 }
 
 /* ---------------- memo history ---------------- */
+function batchAmounts(batch) {
+  return batch.nD ? (batch.nI ? "추가 "+batch.nI+"개 · " : "")+"차감 "+batch.nD+"개" : batch.nI+"개";
+}
 function batchKey(r) { return JSON.stringify([r.v,r.id,r.d]); }
 function batchFields(r) { return {v:r.v,id:r.id,qty:r.qty,d:r.d}; }
 function batchRows(batch) {
@@ -1937,7 +1943,8 @@ function batchRows(batch) {
     line.items.forEach(function(item,ii) {
       if (item.deleted) return;
       // Stage 3 records carry viewer/date on the source line and batch.
-      var row = {v:item.v || line.v,id:item.id,qty:item.qty,d:item.d || batch.d,li:li,ii:ii,item:item};
+      var row = {v:item.v || line.v,id:item.id,qty:item.qty,d:item.d === undefined ? batch.d : item.d,li:li,ii:ii,item:item};
+      if (item.qty < 0) { row.locked = true; rows.push(row); return; }
       var at = rowAt(row.v,row.id,row.d);
       if (!at || at.editId !== item.marker) {
         var name = row.v;
@@ -1996,7 +2003,7 @@ function saveBatchChanges(batch, original, draft) {
   // This keeps pre-existing balances and makes swaps independent of edit order.
   for (var j = current.length-1; j >= 0; --j) {
     var old = current[j];
-    if (!touched.has(batchKey(old))) continue;
+    if (old.qty < 0 || !touched.has(batchKey(old))) continue;
     if (old.locked) return stale;
     var cats = viewers[old.v], arr = cats[old.id];
     var hit = arr.find(function(r) { return r.d === old.d; });
@@ -2012,6 +2019,7 @@ function saveBatchChanges(batch, original, draft) {
   updated.nI = 0;
   for (var k = 0; k < draft.length; ++k) {
     var dest = draft[k], src = current[k], entry = updated.lines[src.li].items[src.ii];
+    if (src.qty < 0) continue;
     if (dest.deleted) { entry.deleted = true; continue; }
     updated.nI += dest.qty;
     if (!touched.has(batchKey(dest))) continue;
@@ -2027,7 +2035,7 @@ function saveBatchChanges(batch, original, draft) {
     if (row) { row.q = entry.after; row.editId = marker; }
     else destCats[dest.id] = normalize(rows.concat({q:dest.qty,d:dest.d,editId:marker}));
   }
-  if (!fitsLedger(updated.nI,batch.nI)) return "장부 전체 수량 한도를 초과했어요.";
+  if (!fitsLedger(Math.max(0,updated.nI-batch.nI),Math.max(0,batch.nI-updated.nI))) return "장부 전체 수량 한도를 초과했어요.";
   updated.editedAt = Date.now();
   log[index] = updated;
   if (!persist(Object.assign({},state,{viewers:viewers,log:log}))) return "저장하지 못했어요. 다른 탭의 변경과 저장 공간을 확인하세요.";
@@ -2043,7 +2051,7 @@ function openBatchDetail(id, editing) {
   if (!batch) return;
   var original = batchRows(batch), draft = original.map(batchFields);
   var labels = {v:"닉네임",id:"카테고리",qty:"수량",d:"날짜"};
-  var anyLocked = original.some(function(r) { return r.locked; });
+  var anyLocked = original.some(function(r) { return r.locked && r.qty > 0; });
   var editable = original.some(function(r) { return !r.locked; });
   var acceptedNames = "";
   function cell(r,i,key) {
@@ -2053,7 +2061,7 @@ function openBatchDetail(id, editing) {
     var changed = !sameField(i,key);
     var html = '<td data-label="'+label+'"'+(changed ? ' class="modified"' : "")+'>';
     if (!editing || r.locked || field.deleted) {
-      html += esc(key === "id" ? (category ? category.name : r.item.cn) : value);
+      html += esc(key === "id" ? (category ? category.name : r.item.cn) : key === "d" && !value ? "날짜 없음" : value);
     } else if (key === "id") {
       html += '<select'+attr+'>'+state.categories.map(function(c) {
         return '<option value="'+c.id+'"'+(c.id===value ? " selected" : "")+'>'+esc(c.name)+'</option>';
@@ -2069,6 +2077,7 @@ function openBatchDetail(id, editing) {
     return String(from[key]) === String(draft[i][key]);
   }
   function action(r,i) {
+    if (r.qty < 0) return "차감";
     if (r.locked) return "변경 불가";
     if (!editing) return r.item.initial ? "수정됨" : "";
     if (draft[i].deleted) return '<button class="sugPill" data-keep="'+i+'">복구</button>';
@@ -2081,7 +2090,8 @@ function openBatchDetail(id, editing) {
         Object.keys(labels).map(function(key) {return cell(r,i,key);}).join("")+'<td>'+action(r,i)+'</td></tr>';
     }).join("");
     openModal('<h2>메모 입력 상세'+(editing ? " · 수정" : "")+'</h2><div class="hint">'+
-      esc(fmtTime(batch.t))+' 입력 · 총 '+batch.nI+'개'+(editing ? " · 수정과 삭제는 저장할 때 반영돼요." : "")+'</div>'+
+      esc(fmtTime(batch.t))+' 입력 · '+batchAmounts(batch)+(editing ? " · 수정과 삭제는 저장할 때 반영돼요." : "")+'</div>'+
+      (batch.nD ? '<div class="noteBox">차감 내역은 원래 보유 날짜별로 표시되며 수정할 수 없어요.</div>' : "")+
       (anyLocked ? '<div class="noteBox">수량이 바뀌었거나 입력 기록을 확인할 수 없는 항목은 수정할 수 없어요.</div>' : "")+
       (body ? '<table id="batchTable"><thead><tr><th>닉네임</th><th>카테고리</th><th>수량</th><th>날짜</th><th>상태</th></tr></thead><tbody>'+body+'</tbody></table>' :
         '<div class="noteBox">이 묶음의 모든 항목을 삭제했어요.</div>')+
@@ -2118,7 +2128,8 @@ function openBatchDetail(id, editing) {
     };
     $("batchSave").onclick = function() {
       if (this.disabled || !this.isConnected) return;
-      var values = draft.map(function(r) {
+      var values = draft.map(function(r,i) {
+        if (original[i].locked) return batchFields(original[i]);
         return Object.assign({},r,{v:r.v.trim(),qty:/^\d+$/.test(String(r.qty)) ? Number(r.qty) : NaN});
       });
       var names = new Set(Object.keys(state.viewers));
@@ -3097,6 +3108,9 @@ function parseNoteLine(line, dict) {
     var digitsEnd = token.endsWith("개") ? token.length-1 : token.length;
     var start = digitsEnd;
     while (start > 0 && /\d/.test(token[start-1])) start--;
+    if (start < digitsEnd && start > 0 && token[start-1] === "-") {
+      add(token.slice(0,start-1), -Number(token.slice(start,digitsEnd)));
+    }
     for (var cut = start; cut < digitsEnd && cut <= dict.maxLength; cut++) {
       var prefix = token.slice(0,cut);
       if (dict.prizes.has(prefix)) add(prefix,Number(token.slice(cut,digitsEnd)));
@@ -3111,7 +3125,7 @@ function parseNoteLine(line, dict) {
   if (name.length > 512) return issue("닉네임과 상품을 띄어 써 주세요");
   function compactTokens() {
     var compact = [];
-    var trailing = name.match(/\d+개?$/);
+    var trailing = name.match(/-?\d+개?$/);
     var firstCut = Math.max(1,name.length - dict.maxLength - (trailing ? trailing[0].length : 0));
     for (var cut = firstCut; cut < name.length; cut++) {
       var suffix = name.slice(cut);
@@ -3149,14 +3163,22 @@ function parseNoteLine(line, dict) {
   }
   result.name = name;
   if (!validName(name)) return issue("닉네임을 확인하세요");
+  // Existing ledgers can contain literal product names like "-2" and "한방-2".
+  // Never reinterpret a possible deduction as an additional award.
+  for (var w = 1; w < words.length; ++w) {
+    if (/^-\d+개?$/.test(words[w]) && dict.prizes.has(nameKey(words[w])))
+      return issue("상품명과 수량이 겹쳐요 · 「"+words[w]+"」. 차감하려면 수량을 앞 상품명이나 단축어에 붙여 쓰세요.");
+  }
   var total = 0;
   for (var i = 0; i < words.length;) {
     var candidates = [], key = "";
     for (var j = i; j < words.length; j++) {
       key += nameKey(words[j]);
       var found = matches(key);
+      if (/.-\d+개?$/.test(key) && found.some(function(item) { return item.qty > 0; }))
+        return issue("상품명과 차감 수량이 겹쳐요 · 「"+key+"」. 상품의 단축어에 수량을 붙여 쓰세요.");
       found.forEach(function(item) { candidates.push({item:item,end:j+1}); });
-      if (key.length >= dict.maxLength || /^\d+개?$/.test(words[j+1] || "")) break;
+      if (key.length >= dict.maxLength || /^-?\d+개?$/.test(words[j+1] || "")) break;
     }
     // In "노래 미션권", 노래 alone only works if 미션권 can start another prize.
     if (candidates.length > 1) {
@@ -3171,7 +3193,7 @@ function parseNoteLine(line, dict) {
       if (candidates.length > 1) return issue("상품 구분 확인",candidates.map(function(c) { return catById(c.item.id).name; }));
     }
     if (!candidates.length) {
-      var unknown = words[i].replace(/\d+개?$/,"");
+      var unknown = words[i].replace(/-?\d+개?$/,"");
       if (!unknown || /^[+\-]?\d/.test(unknown)) return issue("수량을 확인하세요");
       var similar = state.categories.map(function(c) { return c.name; }).filter(function(n) {
         return noteNear(n,unknown) || (unknown.length >= 2 && nameKey(n).startsWith(nameKey(unknown)));
@@ -3183,12 +3205,12 @@ function parseNoteLine(line, dict) {
     }
     var item = candidates[0].item;
     i = candidates[0].end;
-    if (i < words.length && /^\d+개?$/.test(words[i]) && !dict.prizes.has(nameKey(words[i]))) {
+    if (i < words.length && /^-?\d+개?$/.test(words[i]) && !dict.prizes.has(nameKey(words[i]))) {
       if (/\d+개?$/.test(words[i-1]) && !dict.prizes.has(nameKey(words[i-1]))) return issue("수량을 확인하세요");
       item.qty = Number(words[i++].replace(/개$/,""));
     }
-    total += item.qty;
-    if (item.qty < 1 || !Number.isSafeInteger(total)) return issue("수량은 1 이상의 정수로 입력하세요");
+    total += Math.abs(item.qty);
+    if (!item.qty || !Number.isSafeInteger(total)) return issue("수량은 0이 아닌 정수로 입력하세요");
     result.items.push(item);
   }
   var existing = dict.names.includes(name);
@@ -3210,14 +3232,15 @@ function parseNoteLine(line, dict) {
   }
   result.status = existing ? "ok" : "new";
   result.message = (existing ? "" : "신규 · ") + name + " · " + result.items.map(function(item) {
-    return catById(item.id).name + " ×" + item.qty;
+    return catById(item.id).name + (item.qty < 0 ? " 차감 "+(-item.qty)+"개" : " ×"+item.qty);
   }).join(" · ");
   return result;
 }
 
 // Parse the complete submission before adding any new names to the ledger.
-function checkNoteLines(lines) {
-  var dict = noteDictionary(), newNames = new Set();
+function checkNoteLines(lines, dict) {
+  dict = dict || noteDictionary();
+  var newNames = new Set();
   lines.forEach(function(line) {
     line.parsed = parseNoteLine(line.text, dict);
     if (line.parsed.status === "new" || (line.parsed.checkName && !line.parsed.existingName)) newNames.add(line.parsed.name);
@@ -3233,6 +3256,42 @@ function checkNoteLines(lines) {
       p.message = "비슷한 닉네임 확인 · "+p.name;
     }
   });
+  // Simulate in submission order, publishing balances only for complete lines.
+  var balances = new Map(), totals = new Map();
+  lines.forEach(function(line) {
+    if (!noteReady(line)) {
+      var unresolved = line.parsed;
+      if (unresolved.checkName && !unresolved.existingName && !balances.has(unresolved.name)) {
+        var debit = unresolved.items.find(function(item) { return item.qty < 0; });
+        if (debit) {
+          unresolved.noNewViewer = true;
+          unresolved.message = "「"+unresolved.name+"」에게 차감할 "+catById(debit.id).name+
+            " 상품이 없어요. 등록된 닉네임을 확인하세요. "+unresolved.message;
+        }
+      }
+      return;
+    }
+    var p = line.parsed, amounts = new Map(balances.get(p.name));
+    var total = totals.has(p.name) ? totals.get(p.name) : viewerTotal(p.name);
+    var missing = !total;
+    for (var item of p.items) {
+      var qty = amounts.has(item.id) ? amounts.get(item.id) : catCount(p.name,item.id);
+      if ((item.qty < 0 && missing) || !countOK(qty + item.qty) || !countOK(total + item.qty)) {
+        p.status = "error";
+        p.checkName = false;
+        var prize = catById(item.id).name;
+        p.message = item.qty > 0 ? "수량 한도를 초과했어요." :
+          (missing || !qty) ? (missing && !balances.has(p.name) ? "등록되지 않은 닉네임이에요. " : "")+
+            "「"+p.name+"」에게 차감할 "+prize+" 상품이 없어요. 닉네임과 상품을 확인하세요." :
+          "「"+p.name+"」 "+prize+" 수량 부족 · 남은 수량 "+qty+"개 / 차감 요청 "+(-item.qty)+"개";
+        return;
+      }
+      amounts.set(item.id,qty+item.qty);
+      total += item.qty;
+    }
+    balances.set(p.name,amounts);
+    totals.set(p.name,total);
+  });
 }
 function noteReady(line) {
   var p = line.parsed;
@@ -3245,14 +3304,33 @@ function stageNoteBatch(tx, lines) {
   if ((previous && (previous.type !== "noteBatch" || previous.stale)) || (!previous && tx.saved)) return null;
   var batch = previous ? Object.assign({},previous,{lines:previous.lines.slice()}) :
     {type:"noteBatch", id:tx.id, t:tx.time, d:tx.date, lines:[], nI:0};
-  var viewers = JSON.parse(JSON.stringify(state.viewers)), added = 0;
+  var viewers = JSON.parse(JSON.stringify(state.viewers)), added = 0, deducted = 0;
   for (var line of lines) {
     var p = line.parsed;
     if (!noteReady(line) || !validName(p.name) || batch.lines.some(function(l) {return l.index === line.index;})) return null;
+    if (!viewers[p.name] && p.items.some(function(item) { return item.qty < 0; })) return null;
     var cats = viewers[p.name] || (viewers[p.name] = {});
     var saved = {index:line.index, original:line.original.trim(), text:line.text.split("//")[0].trim(), v:p.name, items:[]};
     for (var item of p.items) {
       var rows = cats[item.id] || [], row = rows.find(function(r) {return r.d === tx.date;});
+      if (item.qty < 0) {
+        // Same order as removeOne, consuming whole date buckets in one pass.
+        var remaining = -item.qty, ordered = normalize(rows);
+        for (var part of ordered) {
+          var take = Math.min(remaining,part.q);
+          saved.items.push({id:item.id, cn:catById(item.id).name, d:part.d, qty:-take,
+            before:part.q, after:part.q-take, marker:tx.id+"_"+line.index+"_"+saved.items.length});
+          part.q -= take;
+          delete part.editId;
+          remaining -= take;
+          deducted += take;
+          if (!remaining) break;
+        }
+        if (remaining) return null;
+        cats[item.id] = ordered.filter(function(part) { return part.q; });
+        if (!cats[item.id].length) delete cats[item.id];
+        continue;
+      }
       var before = row ? row.q : 0;
       var marker = tx.id+"_"+line.index+"_"+saved.items.length;
       var entry = {id:item.id, cn:catById(item.id).name, qty:item.qty, before:before, after:before+item.qty, marker:marker};
@@ -3262,10 +3340,12 @@ function stageNoteBatch(tx, lines) {
       else cats[item.id] = normalize(rows.concat({q:item.qty,d:tx.date,editId:marker}));
       added += item.qty;
     }
+    if (!Object.keys(cats).length) delete viewers[p.name];
     batch.lines.push(saved);
   }
-  if (!fitsLedger(added,0)) return null;
+  if (!fitsLedger(Math.max(0,added-deducted), Math.max(0,deducted-added))) return null;
   batch.nI += added;
+  if (deducted) batch.nD = (batch.nD || 0) + deducted;
   var log = state.log.filter(function(e) { return e.id !== tx.id; });
   log.unshift(batch);
   return Object.assign({}, state, {viewers:viewers, log:log.slice(0,200)});
@@ -3302,7 +3382,11 @@ function stageNoteBatch(tx, lines) {
     var dict = state && value.trim() ? noteDictionary() : null;
     var lines = value.split("\n");
     // Recheck every line when the ledger or aliases change, only edited lines while typing.
-    feedback = lines.map(function(line,index) {
+    if (dict && /-\d/.test(value)) {
+      var draft = lines.map(function(text) { return {text:text}; });
+      checkNoteLines(draft,dict);
+      feedback = draft.map(function(line) { return line.parsed; });
+    } else feedback = lines.map(function(line,index) {
       if (typing && previousLines[index] === line) return feedback[index];
       return dict ? parseNoteLine(line,dict) : {status:"empty",message:""};
     });
@@ -3339,7 +3423,7 @@ function stageNoteBatch(tx, lines) {
       if (!name || !Object.hasOwn(state.viewers,name)) return;
       text = text.slice(name.length);
     }
-    var match = text.match(/^([^\d]+?)(\d+개?)?$/u);
+    var match = text.match(/^([^\d]+?)(-?\d+개?)?$/u);
     if (!match) return;
     var key = noteAliasKey(match[1]);
     var category = getNoteCategories().find(function(c) { return noteAliasKey(c.alias) === key; });
@@ -3429,6 +3513,7 @@ function stageNoteBatch(tx, lines) {
     input.value = after;
     saveDraft();
     editingRow = null;
+    if (expanded && !state.viewers[expanded]) expanded = null;
     renderAll();
     paint();
     return "";
@@ -3472,7 +3557,7 @@ function stageNoteBatch(tx, lines) {
             options.appendChild(b);
           });
         }
-        if (p.checkName) {
+        if (p.checkName && !p.noNewViewer) {
           var label = document.createElement("label"), box = document.createElement("input");
           box.type = "checkbox";
           box.dataset.acceptName = line.index;
